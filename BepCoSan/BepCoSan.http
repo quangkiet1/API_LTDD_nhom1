@@ -1,0 +1,6 @@
+@BepCoSan_HostAddress = http://localhost:5012
+
+GET {{BepCoSan_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
