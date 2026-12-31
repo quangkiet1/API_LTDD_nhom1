@@ -1,6 +1,126 @@
-@BepCoSan_HostAddress = http://localhost:5012
+@BepCoSan_HostAddress = https://localhost:7182
+
+@IngredientId = trung_ga
+@RecipeId = trung_luoc
+# Keep the same request ID for retries of one confirmation; set a new one for a new meal.
+@CookRequestId = {{$processEnv BEPCOSAN_TEST_REQUEST_ID}}
 
 GET {{BepCoSan_HostAddress}}/weatherforecast/
 Accept: application/json
+
+###
+
+# Set BEPCOSAN_TEST_PASSWORD in the HTTP client's environment before sending.
+# Running this request creates a test account; sending it again returns 409.
+@AuthHostAddress = https://localhost:7182
+@RegisterEmail = registration-test@example.invalid
+@RegisterPassword = {{$processEnv BEPCOSAN_TEST_PASSWORD}}
+
+POST {{AuthHostAddress}}/api/auth/register
+Content-Type: application/json
+Accept: application/json
+
+{
+  "displayName": "Registration test",
+  "email": "{{RegisterEmail}}",
+  "password": "{{RegisterPassword}}"
+}
+
+###
+
+POST {{AuthHostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{RegisterEmail}}",
+  "password": "{{RegisterPassword}}"
+}
+
+###
+
+# Supply the token through the HTTP client's environment; do not save it here.
+@AccessToken = {{$processEnv BEPCOSAN_TEST_ACCESS_TOKEN}}
+
+GET {{AuthHostAddress}}/api/auth/me
+Authorization: Bearer {{AccessToken}}
+Accept: application/json
+
+###
+
+GET {{AuthHostAddress}}/api/auth/me
+Accept: application/json
+
+###
+
+GET {{AuthHostAddress}}/api/fridge
+Authorization: Bearer {{AccessToken}}
+
+###
+
+POST {{AuthHostAddress}}/api/fridge
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{"ingredientId":"{{IngredientId}}","quantity":2,"nearestExpiryDate":null}
+
+###
+
+PUT {{AuthHostAddress}}/api/fridge/{{IngredientId}}
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{"quantity":3,"nearestExpiryDate":null}
+
+###
+
+DELETE {{AuthHostAddress}}/api/fridge/{{IngredientId}}
+Authorization: Bearer {{AccessToken}}
+
+###
+
+GET {{AuthHostAddress}}/api/recipes/{{RecipeId}}/check
+Authorization: Bearer {{AccessToken}}
+
+###
+
+GET {{AuthHostAddress}}/api/shopping
+Authorization: Bearer {{AccessToken}}
+
+###
+
+POST {{AuthHostAddress}}/api/shopping
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{"ingredientId":"{{IngredientId}}","quantity":2}
+
+###
+
+PUT {{AuthHostAddress}}/api/shopping/{{IngredientId}}
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{"quantity":3}
+
+###
+
+DELETE {{AuthHostAddress}}/api/shopping/{{IngredientId}}
+Authorization: Bearer {{AccessToken}}
+
+###
+
+POST {{AuthHostAddress}}/api/shopping/{{IngredientId}}/bought
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{"quantity":2}
+
+###
+
+POST {{AuthHostAddress}}/api/recipes/{{RecipeId}}/cooked
+Authorization: Bearer {{AccessToken}}
+Content-Type: application/json
+
+{"requestId":"{{CookRequestId}}"}
 
 ###
