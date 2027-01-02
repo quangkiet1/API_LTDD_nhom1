@@ -1,8 +1,8 @@
 # Test case các chức năng của khách
 
-File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 21:10.
+File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 21:39.
 
-**Đạt 104/104 ca.**
+**Đạt 105/105 ca.**
 
 Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://localhost:5080`
 
@@ -64,7 +64,7 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | BO10 | Hết dầu hào, thay bằng nước mắm khi xào rau | Câu xào chỉ nhắc nước mắm, gộp thành 17,5 ml | "Cho nước mắm vào, đảo đều.", 17,5 ml | Đạt |
 | BO11 | Bấm "đã nấu" nhanh, bỏ ớt | HTTP 200, trừ cá 600 g | HTTP 200, trừ 600 g | Đạt |
 | BO12 | Thay thành phần chính (me) bằng chanh | HTTP 409, so tủ cũng không gợi ý thay | HTTP 409, substitute_not_allowed, 0 gợi ý | Đạt |
-| BO13 | Nấu canh chua chỉ còn thành phần chính, bỏ hết 8 đồ phụ | Mất bước phi tỏi và cho rau củ, không nhắc đồ đã bỏ, nấu nhanh hơn, vẫn có bước tắt bếp | Còn bước 1,4,5,6,7,9,10, còn nhắc: không, 53 còn 35 phút | Đạt |
+| BO13 | Nấu canh chua chỉ còn thành phần chính, bỏ hết 11 đồ phụ và gia vị | Mất bước phi tỏi và cho rau củ, không nhắc đồ đã bỏ, nấu nhanh hơn, vẫn có bước tắt bếp | Còn bước 1,4,5,6,7,9,10, còn nhắc: không, 53 còn 35 phút | Đạt |
 | BO14 | Bỏ tỏi, dầu ăn, ớt trong buổi nấu rồi xem lại công thức gốc | Công thức gốc không đổi một chữ. Lấy lại nguyên liệu thì buổi nấu như ban đầu | Công thức giữ nguyên: True, buổi nấu như ban đầu: True | Đạt |
 | BO15 | Bỏ một phần trong câu có nhiều nguyên liệu | Bỏ cà chua thì câu còn thơm, đậu bắp và ớt | Rửa thơm (dứa), đậu bắp và ớt dưới vòi nước. | Đạt |
 | BO16 | Món khách tự viết, cà chua là đồ phụ, bỏ cà chua | Giữ nguyên câu của khách, ghi thêm là đã bỏ, vẫn còn bước tắt bếp | 3 bước, "Cắt múi cà chua, đập trứng ra tô. (Đã bỏ Cà chua, bỏ qua phần này.)" | Đạt |
@@ -79,10 +79,11 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | GN08 | Buổi nấu đang bị khóa (như lúc xếp lịch lâu) thì có sửa được tủ không. Tủ bị khóa thì có tạo được buổi nấu không | Cả hai đều được ngay | Sửa tủ HTTP 204, tạo buổi nấu HTTP 201 | Đạt |
 | PH01 | Gợi ý báo nấu được (thiếu dầu hào), bấm "đã nấu" luôn, không gửi skipIngredientIds | HTTP 200, báo dầu hào không dùng, rau trừ về 0 | canCook True, HTTP 200, không dùng: Dầu hào | Đạt |
 | PH02 | Lấy skipIngredientIds của phần gợi ý để tạo buổi nấu | Nấu được tới cuối | Bỏ dau_hao, done | Đạt |
-| PH03 | Không ăn được cá và dầu hào, xin gợi ý món khác | Không còn canh chua, rau muống vẫn có và tự bỏ dầu hào | Còn 10 món, rau muống bỏ dau_hao,muoi | Đạt |
+| PH03 | Không ăn được cá và dầu hào, xin gợi ý món khác | Không còn canh chua, rau muống vẫn có và tự bỏ dầu hào | Còn 11 món, rau muống bỏ dau_hao,muoi,nuoc_mam | Đạt |
 | PH04 | Dầu hào là chính ở món bò (20 ml), là phụ ở rau muống (15 ml) | Chỉ gợi ý thay 15 ml của rau, tức 7,5 ml nước mắm | Cần thay 7,5 ml, bỏ được ở: rau_muong_xao_toi | Đạt |
 | PH05 | Tủ có 15 ml nước mắm, rau muống đã cần 10 ml | Chỉ còn 5 ml để thay, báo không đủ | Còn 5 ml, đủ: False | Đạt |
 | PH06 | Tủ có đúng 20 ml dầu hào cho món bò | canCook = true (bỏ ở rau là nấu được), còn 19 ml thì false | 20 ml: True, 19 ml: False | Đạt |
+| PH08 | Nhà hết nước mắm, đường, muối, có đủ cá và me, xem canh chua | Vẫn gợi ý là nấu được, bấm "đã nấu" được. Hết me thì không | Hết gia vị: True, HTTP 200, 3 thứ không dùng. Hết me: False | Đạt |
 | PH07 | Thêm món mà mọi nguyên liệu đều là đồ phụ | HTTP 400 | HTTP 400, Món phải có ít nhất một thành phần chính. | Đạt |
 | NN01 | Mâm 2 món, so một người nấu với hai người nấu, đủ 8 cách | Hai người luôn nhanh hơn | nhanh xen kẽ 1 bếp 71→56; nhanh xen kẽ 2 bếp 62→45; nhanh từng món 1 bếp 71→63; nhanh từng món 2 bếp 71→63; chậm xen kẽ 1 bếp 106→89; chậm xen kẽ 2 bếp 94→70; chậm từng món 1 bếp 106→94; chậm từng món 2 bếp 106→94 | Đạt |
 | NN02 | Lịch hai người: ai cũng chỉ làm một việc mỗi lúc, bước trước xong mới tới bước sau | Không vi phạm | Người 1: 9 việc, người 2: 8 việc, trùng tay: False, sai thứ tự: False | Đạt |

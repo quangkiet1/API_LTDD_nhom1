@@ -156,13 +156,13 @@ INSERT INTO RecipeStepIngredients (RecipeId, StepOrder, IngredientId, [Percent])
 
 -- 3. Thời gian chung của món = nấu nhanh, một mình món đó
 UPDATE Recipes SET CookTimeMinutes = 53 WHERE RecipeId = N'canh_chua_ca_loc';
-UPDATE Recipes SET CookTimeMinutes = 20 WHERE RecipeId = N'rau_muong_xao_toi';
+UPDATE Recipes SET CookTimeMinutes = 18 WHERE RecipeId = N'rau_muong_xao_toi';
 
 -- Nhiều người ăn thì các bước này lâu hơn: sơ chế, đun nước
 UPDATE RecipeSteps SET ScalesWithServings = 1
 WHERE (RecipeId = N'canh_chua_ca_loc' AND StepOrder IN (1, 2, 4)) OR (RecipeId = N'rau_muong_xao_toi' AND StepOrder = 1);
 
--- 4. Thành phần phụ (bỏ được, món vẫn ra món) của từng món. Không có trong danh sách này là thành phần chính
+-- 4. Đồ phụ của từng món, bỏ ra vẫn nấu được. Không có trong danh sách này là thành phần chính, thiếu thì không nấu
 DECLARE @Phu TABLE (RecipeId nvarchar(80), IngredientId nvarchar(64));
 INSERT INTO @Phu VALUES
 (N'thit_kho_trung', N'ot'), (N'thit_kho_trung', N'tieu'), (N'thit_kho_trung', N'hanh_tim'), (N'thit_kho_trung', N'toi'),
@@ -175,7 +175,19 @@ INSERT INTO @Phu VALUES
 (N'com_chien_lap_xuong', N'trung_ga'), (N'com_chien_lap_xuong', N'hanh_tim'), (N'com_chien_lap_xuong', N'hanh_la'), (N'com_chien_lap_xuong', N'tieu'),
 (N'dau_hu_sot_ca_chua', N'hanh_tim'), (N'dau_hu_sot_ca_chua', N'hanh_la'), (N'dau_hu_sot_ca_chua', N'tieu'), (N'dau_hu_sot_ca_chua', N'duong'),
 (N'goi_cuon', N'rau_thom'), (N'goi_cuon', N'dau_phong'),
-(N'ca_bop_kho', N'ot'), (N'ca_bop_kho', N'tieu'), (N'ca_bop_kho', N'hanh_la'), (N'ca_bop_kho', N'hanh_tim'), (N'ca_bop_kho', N'toi');
+(N'ca_bop_kho', N'ot'), (N'ca_bop_kho', N'tieu'), (N'ca_bop_kho', N'hanh_la'), (N'ca_bop_kho', N'hanh_tim'), (N'ca_bop_kho', N'toi'),
+-- Gia vị nêm: hết thì bỏ ra vẫn nấu được
+(N'thit_kho_trung', N'nuoc_mam'), (N'thit_kho_trung', N'duong'),
+(N'ga_kho_sa', N'nuoc_mam'), (N'ga_kho_sa', N'duong'),
+(N'canh_chua_ca_loc', N'nuoc_mam'), (N'canh_chua_ca_loc', N'duong'), (N'canh_chua_ca_loc', N'muoi'),
+(N'canh_kho_qua_nhoi_thit', N'nuoc_mam'), (N'canh_kho_qua_nhoi_thit', N'muoi'),
+(N'rau_muong_xao_toi', N'nuoc_mam'),
+(N'bo_luc_lac', N'toi'), (N'bo_luc_lac', N'dau_hao'), (N'bo_luc_lac', N'nuoc_tuong'), (N'bo_luc_lac', N'muoi'),
+(N'trung_chien_hanh', N'nuoc_mam'),
+(N'com_chien_lap_xuong', N'nuoc_mam'),
+(N'dau_hu_sot_ca_chua', N'nuoc_mam'),
+(N'goi_cuon', N'tuong_den'), (N'goi_cuon', N'toi'), (N'goi_cuon', N'duong'), (N'goi_cuon', N'muoi'),
+(N'ca_bop_kho', N'nuoc_mam'), (N'ca_bop_kho', N'duong');
 UPDATE ri SET IsOptional = CASE WHEN p.IngredientId IS NULL THEN 0 ELSE 1 END
 FROM RecipeIngredients ri LEFT JOIN @Phu p ON p.RecipeId = ri.RecipeId AND p.IngredientId = ri.IngredientId
 WHERE ri.RecipeId IN (SELECT RecipeId FROM @Phu);

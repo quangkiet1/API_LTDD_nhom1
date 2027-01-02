@@ -482,7 +482,7 @@ internal sealed partial class ApiChecks
             var offers = Items(Find(check.GetProperty("ingredients"), "ingredientId", "me"), "substitutes").Count;
             return (r.Status == 409 && Text(r.Body, "code") == "substitute_not_allowed" && offers == 0, $"HTTP {r.Status}, {Text(r.Body, "code")}, {offers} gợi ý");
         });
-        await CaseAsync("BO13", "Nấu canh chua chỉ còn thành phần chính, bỏ hết 8 đồ phụ", "Mất bước phi tỏi và cho rau củ, không nhắc đồ đã bỏ, nấu nhanh hơn, vẫn có bước tắt bếp", async () =>
+        await CaseAsync("BO13", "Nấu canh chua chỉ còn thành phần chính, bỏ hết 11 đồ phụ và gia vị", "Mất bước phi tỏi và cho rau củ, không nhắc đồ đã bỏ, nấu nhanh hơn, vẫn có bước tắt bếp", async () =>
         {
             var extras = Items(await GetAsync($"/api/recipes/{Canh}"), "ingredients").Where(i => Flag(i, "isOptional")).ToList();
             var full = (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Canh, 4), u)).Body;
@@ -493,7 +493,7 @@ internal sealed partial class ApiChecks
             var words = AllWords(s);
             var said = extras.Select(i => Text(i, "name")!.ToLower()).Where(n => System.Text.RegularExpressions.Regex.IsMatch(words, $@"\b{System.Text.RegularExpressions.Regex.Escape(n)}")).ToList();
             var (a, b) = (Num(full, "totalMinutes"), Num(s, "totalMinutes"));
-            return (extras.Count == 8 && left == "1,4,5,6,7,9,10" && said.Count == 0 && b < a, $"Còn bước {left}, còn nhắc: {(said.Count == 0 ? "không" : string.Join(", ", said))}, {a} còn {b} phút");
+            return (extras.Count == 11 && left == "1,4,5,6,7,9,10" && said.Count == 0 && b < a, $"Còn bước {left}, còn nhắc: {(said.Count == 0 ? "không" : string.Join(", ", said))}, {a} còn {b} phút");
         });
         await CaseAsync("BO14", "Bỏ tỏi, dầu ăn, ớt trong buổi nấu rồi xem lại công thức gốc", "Công thức gốc không đổi một chữ. Lấy lại nguyên liệu thì buổi nấu như ban đầu", async () =>
         {

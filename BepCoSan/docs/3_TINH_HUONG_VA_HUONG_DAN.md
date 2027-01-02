@@ -59,6 +59,7 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 **Cách dùng:**
 - Ớt là **thành phần phụ**: bỏ ra, mọi câu nhắc tới ớt biến mất.
 - Dầu hào là **thành phần phụ**, thay được: câu "Cho dầu hào và nước mắm vào" đổi thành "Cho nước mắm vào", lượng nước mắm tự cộng lại.
+- Hết muối, nước mắm hay đường cũng vậy: gia vị nêm là **thành phần phụ**, bỏ ra vẫn nấu được, chỉ nhạt hơn.
 - Me là **thành phần chính**: không thay được, vì thay là thành món khác. Đi chợ hoặc đổi món.
 
 **API phía sau:** `PUT .../ingredients/{ingredientId}` với `isSkipped` hoặc `useIngredientId`.

@@ -201,6 +201,18 @@ internal sealed partial class ApiChecks
             var no = Flag((await SendAsync(HttpMethod.Post, "/api/recipes/check-many", Both(), u)).Body, "canCook");
             return (yes && !no, $"20 ml: {yes}, 19 ml: {no}");
         });
+        await CaseAsync("PH08", "Nhà hết nước mắm, đường, muối, có đủ cá và me, xem canh chua", "Vẫn gợi ý là nấu được, bấm \"đã nấu\" được. Hết me thì không", async () =>
+        {
+            await FillFridgeAsync(u, Canh);
+            foreach (var id in new[] { "nuoc_mam", "duong", "muoi" }) await SendAsync(HttpMethod.Delete, $"/api/fridge/{id}", null, u);
+            var can = Flag(Find(await GetAsync("/api/recipes/suggestions", u), "recipeId", Canh), "canCook");
+            var r = await SendAsync(HttpMethod.Post, $"/api/recipes/{Canh}/cooked", new { requestId = Guid.NewGuid() }, u);
+            var notUsed = r.Status == 200 ? r.Body.GetProperty("notUsed").GetArrayLength() : 0;
+            await FillFridgeAsync(u, Canh);
+            await SendAsync(HttpMethod.Delete, "/api/fridge/me", null, u);
+            var sour = Flag(Find(await GetAsync("/api/recipes/suggestions", u), "recipeId", Canh), "canCook");
+            return (can && r.Status == 200 && notUsed == 3 && !sour, $"Hết gia vị: {can}, HTTP {r.Status}, {notUsed} thứ không dùng. Hết me: {sour}");
+        });
         await CaseAsync("PH07", "Thêm món mà mọi nguyên liệu đều là đồ phụ", "HTTP 400", async () =>
         {
             var r = await SendAsync(HttpMethod.Post, "/api/recipes", new { name = "Món lạ", category = "Khác", cookTimeMinutes = 5, servings = 1,

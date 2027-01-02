@@ -109,7 +109,7 @@ Lịch sử trả `page`, `pageSize`, `total`, `items[]`. `source` là `session`
 
 ## 5. Bỏ nguyên liệu không ăn được
 
-`isOptional = false` là **thành phần chính**, `true` là **thành phần phụ**. **Chỉ bỏ được thành phần phụ.** Bỏ thành phần chính trả 409 `main_ingredient_required`, vì thiếu nó thì không còn là món đó. Món khách tự thêm phải có ít nhất một thành phần chính.
+`isOptional = false` là **thành phần chính** (thịt, cá, rau chính, thứ tạo vị riêng như me), `true` là **thành phần phụ** (hành tím, rau thơm, gia vị nêm). **Chỉ bỏ được thành phần phụ.** Bỏ thành phần chính trả 409 `main_ingredient_required`, vì thiếu nó thì không còn là món đó. Món khách tự thêm phải có ít nhất một thành phần chính.
 
 | Lúc nào | Cách gửi |
 |---|---|

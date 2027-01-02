@@ -22,7 +22,7 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 | 5 | Hình quy chuẩn | 4 mức lửa, 19 kỹ thuật, 5 dụng cụ đong có hình. So cỡ cắt với đốt ngón tay, móng tay |
 | 6 | Đơn vị dễ hiểu | Đổi g, ml sang muỗng, vá, chén, tép, và ngược lại |
 | 7 | So tủ | So một món, hoặc cộng nhu cầu cả mâm rồi mới so |
-| 8 | Thiếu đồ | Bỏ ra (chính hay phụ đều được), thay thế (chỉ thành phần phụ), hoặc đi chợ. Bước nấu và lịch tự đổi theo |
+| 8 | Thiếu đồ | Thiếu thành phần chính thì không nấu, phải đi chợ hoặc đổi món. Đồ phụ và gia vị nêm thì bỏ ra hoặc thay thế được. Bước nấu và lịch tự đổi theo |
 | 9 | Đi chợ | Mua xong tự vào tủ. Mua chưa đủ thì giữ lại phần còn thiếu |
 | 10 | Nấu theo hướng dẫn | 1–3 món, nhanh hoặc chậm, từng món hoặc xen kẽ, 1–2 bếp, **1–2 người nấu**. Mỗi người mỗi lúc chỉ một việc. Mỗi việc chia thành các việc nhỏ, có dấu hiệu để biết đã xong |
 | 11 | Canh nồi | Báo nồi tới lúc làm tiếp, quá giờ, hoặc phải tắt bếp khi người nấu bận |
@@ -140,7 +140,7 @@ JSON mẫu của từng API: [khach-flutter.md](api/khach-flutter.md), [nau-nhie
 
 Biết trước để không bị bất ngờ lúc demo:
 
-1. **Chỉ 2 trong 11 món nấu theo hướng dẫn được:** canh chua cá lóc và rau muống xào tỏi. 9 món kia chưa có số phút, nhưng vẫn xem, so tủ, đi chợ và bấm "đã nấu" được.
+1. **Dữ liệu có sẵn trong repo mới 2 trong 11 món nấu theo hướng dẫn được:** canh chua cá lóc và rau muống xào tỏi. Nạp thêm file `nap_du_lieu_mau.sql` (gửi riêng, không nằm trong repo) thì đủ 40 món.
 2. **Món khách tự viết** thì app giữ nguyên câu chữ, chỉ ghi thêm "Đã bỏ cà chua, bỏ qua phần này". Chỉ món có dữ liệu trong `RecipeStepActions` mới tự bỏ được từng câu.
 3. **Lịch nấu là lịch ngắn nhất tìm được trong 1,2 triệu lần thử**, chưa chứng minh là ngắn nhất tuyệt đối. Mâm 3 món còn có thể bị báo không xếp được khi hết số lần thử. Nhiều người ăn hơn thì không bao giờ ra lịch ngắn hơn (đã thử 1–8 người).
 4. **Hai người nấu dùng chung một tài khoản, một màn hình.** Chưa chia ra hai điện thoại.
@@ -149,10 +149,10 @@ Biết trước để không bị bất ngờ lúc demo:
 7. Chưa có: admin, tải ảnh cho món tự thêm, đổi hoặc quên mật khẩu, nút Authorize trên Swagger.
 8. `WeatherForecast` là file mẫu của Visual Studio, nên xóa trước khi nộp.
 
-9. **Chưa có dinh dưỡng**, và chưa có danh sách "nhà luôn có sẵn". Hết muối thì app vẫn báo là thiếu. Hai phần này nhóm chưa chốt.
+9. **Chưa có dinh dưỡng**, và chưa có danh sách "nhà luôn có sẵn". Hết muối thì app vẫn báo thiếu, nhưng bỏ ra là nấu được. Dinh dưỡng do nhóm trưởng quyết.
 10. Hủy giữa chừng thì app trả hết đồ của món chưa xong, kể cả thứ đã cắt hoặc đã cho vào nồi. Người nấu tự sửa lại tủ.
 
-Kiểm thử: 104/104 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md). Tự chạy lại toàn bộ 10 bộ test trên database tạm, khoảng 3 phút:
+Kiểm thử: 105/105 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md). Tự chạy lại toàn bộ 10 bộ test trên database tạm, khoảng 3 phút:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\Run-AllTests.ps1
