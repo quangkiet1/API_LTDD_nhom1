@@ -23,7 +23,7 @@ internal sealed partial class ApiChecks
             new Recipe { RecipeId = Soup, Name = "Test soup", Category = "Test", CookTimeMinutes = 10, Servings = 2 },
             new Recipe { RecipeId = NoTiming, Name = "Test no timing", Category = "Test", CookTimeMinutes = 10, Servings = 1 });
         _db.RecipeIngredients.AddRange(
-            new RecipeIngredient { RecipeId = Soup, IngredientId = Water, Quantity = 80 },
+            new RecipeIngredient { RecipeId = Soup, IngredientId = Water, Quantity = 80, IsOptional = true },
             new RecipeIngredient { RecipeId = Soup, IngredientId = Chili, Quantity = 1, IsOptional = true },
             new RecipeIngredient { RecipeId = NoTiming, IngredientId = Water, Quantity = 10 });
         RecipeStep Step(string recipe, int order, int fast, int slow, int wait, int? heat, int hold) => new()

@@ -1,8 +1,8 @@
 # Test case các chức năng của khách
 
-File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 14:50.
+File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 16:16.
 
-**Đạt 75/75 ca.**
+**Đạt 89/89 ca.**
 
 Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://localhost:5080`
 
@@ -45,7 +45,7 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | MA10 | Thích món có sẵn, người khác có bị đánh dấu theo không | Chỉ mình thấy dấu thích | Mình: True, người khác: False, sau khi bỏ: False | Đạt |
 | MA11 | Thích món không tồn tại | HTTP 404, recipe_not_found | HTTP 404, recipe_not_found | Đạt |
 | MA12 | Xóa món đã từng nấu | HTTP 204, mất khỏi danh sách và yêu thích, lịch sử vẫn còn tên | HTTP 204, đã ẩn: True, lịch sử: Trứng xào cà chua | Đạt |
-| GY01 | Gợi ý khi tủ trống | Không món nào nấu được | 14 món, nấu được 0 | Đạt |
+| GY01 | Gợi ý khi tủ trống | Không món nào nấu được | 12 món, nấu được 0 | Đạt |
 | GY02 | Tủ đủ đồ xào rau muống | Rau muống đứng đầu, đủ 100% | Rau muống xào tỏi, 100% | Đạt |
 | GY03 | Thiếu dầu hào (thành phần phụ) | Vẫn báo nấu được, ghi rõ thiếu dầu hào | Nấu được: True, thiếu Dầu hào | Đạt |
 | GY04 | Cùng cái tủ đó nhưng nấu cho 6 người | Không đủ, thiếu 500 g rau muống | Thiếu 500 g | Đạt |
@@ -59,10 +59,22 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | BO05 | Bỏ nguyên liệu món không có | HTTP 400, skip_ingredient_invalid | HTTP 400, skip_ingredient_invalid | Đạt |
 | BO06 | Bỏ hết nguyên liệu của món | HTTP 409 | HTTP 409, all_ingredients_skipped | Đạt |
 | BO07 | Gửi danh sách món có phần tử rỗng vào 3 API | Tất cả HTTP 400 | 400, 400, 400 | Đạt |
-| BO08 | Nấu canh chua bỏ me và ớt, từ đầu tới cuối | Bước dầm me cho bấm qua, ẩn việc thái ớt, không trừ me trong tủ | done, bấm qua: True, còn việc thái ớt: False, me 120→120 g, cá 1800→1200 g | Đạt |
+| BO08 | Nấu canh chua bỏ me và ớt, từ đầu tới cuối | Mất bước pha nước me, không câu nào nhắc ớt, không trừ me trong tủ | done, còn bước me: False, còn nhắc ớt: False, me 120→120 g, cá 1800→1200 g | Đạt |
 | BO09 | Đang soạn đồ thì bỏ thành phần chính rồi lấy lại | HTTP 200, có lời nhắc rồi hết nhắc | HTTP 200, lời nhắc 1 rồi 0 | Đạt |
-| BO10 | Nhà hết me, thay bằng chanh, nấu cho 8 người | Bước 5 ghi Chanh 4 quả | Chanh 4 quả | Đạt |
+| BO10 | Hết dầu hào, thay bằng nước mắm khi xào rau | Câu xào chỉ nhắc nước mắm, gộp thành 17,5 ml | "Cho nước mắm vào, đảo đều.", 17,5 ml | Đạt |
 | BO11 | Bấm "đã nấu" nhanh, bỏ ớt | HTTP 200, trừ cá 600 g | HTTP 200, trừ 600 g | Đạt |
+| BO12 | Thay thành phần chính (me) bằng chanh | HTTP 409, so tủ cũng không gợi ý thay | HTTP 409, substitute_not_allowed, 0 gợi ý | Đạt |
+| BO13 | Nấu canh chua không có cá | Mất 3 bước của cá, không câu nào nhắc cá, không cần muối chà cá, nấu nhanh hơn, vẫn có bước tắt bếp | Còn bước 2,3,4,5,8,9,10, nhắc cá: False, không cần muối: True, 53 còn 33 phút | Đạt |
+| BO14 | Bỏ cá, bỏ ớt trong buổi nấu rồi xem lại công thức gốc | Công thức gốc không đổi một chữ. Lấy lại nguyên liệu thì buổi nấu như ban đầu | Công thức giữ nguyên: True, buổi nấu như ban đầu: True | Đạt |
+| BO15 | Bỏ một phần trong câu có nhiều nguyên liệu | Bỏ cà chua thì câu còn thơm, đậu bắp và ớt | Rửa thơm (dứa), đậu bắp và ớt dưới vòi nước. | Đạt |
+| BO16 | Món khách tự viết, bỏ cà chua | Giữ nguyên câu của khách, ghi thêm là đã bỏ, vẫn còn bước tắt bếp | 3 bước, "Cắt múi cà chua, đập trứng ra tô. (Đã bỏ Cà chua, bỏ qua phần này.)" | Đạt |
+| BO17 | Hướng dẫn 2 món mẫu: rửa trước khi cắt, bước nào cũng có dấu hiệu xong | Đúng hết, không sót dấu ngoặc {} | 17/17 bước có dấu hiệu, rửa trước: True, sót ngoặc: False | Đạt |
+| NN01 | Mâm 2 món, so một người nấu với hai người nấu, đủ 8 cách | Hai người luôn nhanh hơn | nhanh xen kẽ 1 bếp 71→56; nhanh xen kẽ 2 bếp 62→45; nhanh từng món 1 bếp 71→63; nhanh từng món 2 bếp 71→63; chậm xen kẽ 1 bếp 106→89; chậm xen kẽ 2 bếp 94→70; chậm từng món 1 bếp 106→94; chậm từng món 2 bếp 106→94 | Đạt |
+| NN02 | Lịch hai người: ai cũng chỉ làm một việc mỗi lúc, bước trước xong mới tới bước sau | Không vi phạm | Người 1: 9 việc, người 2: 8 việc, trùng tay: False, sai thứ tự: False | Đạt |
+| NN03 | Chọn 3 người nấu | HTTP 400 | HTTP 400 | Đạt |
+| NN04 | Hai người nấu từ đầu tới cuối, mỗi người bấm theo việc của mình | Xong, người này có lúc phải đợi người kia, trừ cá 600 g | done, có lúc đợi: True, trừ 600 g | Đạt |
+| NN05 | Hai người nấu, người 1 bận 20 phút | Người 2 làm thay, không phải tắt bếp | HTTP 200, người 2 làm hết việc trong 20 phút tới: True, phải tắt bếp: False | Đạt |
+| NN06 | Một người nấu mà báo người số 2 bận | HTTP 400, cook_not_found | HTTP 400, cook_not_found | Đạt |
 | DV01 | Canh chua ghi gia vị bằng muỗng | Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép | Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép | Đạt |
 | DV02 | Bước nêm canh chua, cho trước 2 phần | Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê | Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê | Đạt |
 | DV03 | Mọi lượng trong 11 món đổi sang muỗng, vá lệch bao nhiêu | Không quá 25%, lệch quá 5% phải ghi "khoảng" | 73 dòng, lệch nhiều nhất 17% | Đạt |
@@ -79,6 +91,8 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | TG03 | Phi tỏi cho 2 người và 8 người | Cùng 2 phút, vì bước này không phụ thuộc số người | 2 và 2 phút | Đạt |
 | TG04 | Xếp lịch mâm 2 món cho 1, 2, 4, 8, 12, 20 người, đủ các chế độ và 1–2 bếp | Xếp được hết, trừ ca TG05 | 47/47 cách xếp được | Đạt |
 | TG05 | 20 người, nấu chậm xen kẽ, chỉ 1 bếp (rau chần để quá 60 phút) | HTTP 409 schedule_not_found, nấu từng món thì HTTP 201 | HTTP 409 schedule_not_found, từng món HTTP 201 | Đạt |
+| TG06 | Mâm 2 món cho 1 tới 8 người, nấu nhanh xen kẽ 2 bếp | Nhiều người hơn thì không nhanh hơn | 55, 58, 61, 63, 68, 71, 77 phút | Đạt |
+| TG07 | Nấu chậm với 1 bếp: xen kẽ so với từng món | Xen kẽ không lâu hơn | 109 và 109 phút | Đạt |
 | LS01 | Lịch sử của tài khoản mới | Trống | 0 dòng | Đạt |
 | LS02 | Nấu 1 buổi, bấm "đã nấu" 1 lần, hủy 1 buổi | 2 dòng, mới nhất đứng đầu, không có buổi đã hủy | quick, session | Đạt |
 | LS03 | Chia trang, mỗi trang 1 dòng | Trang 1 và 2 khác nhau, trang 3 trống, tổng 2 | Tổng 2, trang 3 có 0 dòng | Đạt |

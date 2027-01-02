@@ -105,6 +105,11 @@ namespace BepCoSan.Migrations
                     b.Property<DateTimeOffset?>("BusyUntil")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("Cooks")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -162,6 +167,9 @@ namespace BepCoSan.Migrations
                     b.Property<bool>("IsSkipped")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsUnused")
+                        .HasColumnType("bit");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
@@ -215,6 +223,11 @@ namespace BepCoSan.Migrations
 
                     b.Property<int?>("Burner")
                         .HasColumnType("int");
+
+                    b.Property<int>("Cook")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTimeOffset?>("DoneAt")
                         .HasColumnType("datetimeoffset");
@@ -541,6 +554,38 @@ namespace BepCoSan.Migrations
                     b.HasIndex("HeatLevel");
 
                     b.ToTable("RecipeSteps");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.RecipeStepAction", b =>
+                {
+                    b.Property<string>("RecipeId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("StepOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DoneSign")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NeedsIngredientId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("RecipeId", "StepOrder", "SortOrder");
+
+                    b.HasIndex("RecipeId", "NeedsIngredientId");
+
+                    b.ToTable("RecipeStepActions");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.RecipeStepIngredient", b =>
@@ -951,6 +996,24 @@ namespace BepCoSan.Migrations
                     b.Navigation("Recipe");
                 });
 
+            modelBuilder.Entity("BepCoSan.Models.RecipeStepAction", b =>
+                {
+                    b.HasOne("BepCoSan.Models.RecipeIngredient", "NeedsIngredient")
+                        .WithMany()
+                        .HasForeignKey("RecipeId", "NeedsIngredientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BepCoSan.Models.RecipeStep", "Step")
+                        .WithMany("Actions")
+                        .HasForeignKey("RecipeId", "StepOrder")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NeedsIngredient");
+
+                    b.Navigation("Step");
+                });
+
             modelBuilder.Entity("BepCoSan.Models.RecipeStepIngredient", b =>
                 {
                     b.HasOne("BepCoSan.Models.RecipeIngredient", "RecipeIngredient")
@@ -1037,6 +1100,8 @@ namespace BepCoSan.Migrations
 
             modelBuilder.Entity("BepCoSan.Models.RecipeStep", b =>
                 {
+                    b.Navigation("Actions");
+
                     b.Navigation("Ingredients");
 
                     b.Navigation("Techniques");

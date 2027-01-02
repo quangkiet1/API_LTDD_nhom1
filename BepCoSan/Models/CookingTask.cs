@@ -21,6 +21,7 @@ public class CookingTask
 
     public int? Burner { get; set; }   // bếp số mấy, null = không dùng bếp
 
+    public int Cook { get; set; } = 1;   // giao cho người số mấy
     public DateTimeOffset? DoneAt { get; set; }   // giờ bấm "Xong"
 
     public CookingSession Session { get; set; } = null!;

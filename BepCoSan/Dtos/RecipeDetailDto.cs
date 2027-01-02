@@ -44,7 +44,9 @@ public record RecipeIngredientDto(
 
 public record RecipeStepDto(
     int StepOrder,
-    string Content,
+    string? Title,               // tên bước, null nếu món chưa chia việc nhỏ
+    string Content,              // cả câu hướng dẫn
+    List<StepActionDto> Actions, // từng việc nhỏ trong bước, làm theo thứ tự
     int? ActiveFast,
     int? ActiveSlow,
     int? WaitMinutes,
@@ -56,6 +58,9 @@ public record RecipeStepDto(
     List<StepTechniqueDto> Techniques,
     List<StepIngredientDto> Ingredients
 );
+
+// Việc nhỏ trong bước, ví dụ "Rửa rau 3 lần nước", xong khi "Đáy chậu không còn cát"
+public record StepActionDto(int SortOrder, string Content, string? DoneSign);
 
 // Một kỹ thuật trong bước nấu. Size là cỡ cắt của đúng nguyên liệu này
 public record StepTechniqueDto(string TechniqueId, string Name, string Group, string? Size, string? EasySize, string Description,

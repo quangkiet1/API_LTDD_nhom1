@@ -82,7 +82,7 @@ public class CookingSessionsController(ICookingSessionService sessions) : Contro
     {
         var userId = User.GetUserId();
         if (userId is null) return Unauthorized();
-        return Ok(await sessions.BusyAsync(userId.Value, id, request.Minutes, cancellationToken));
+        return Ok(await sessions.BusyAsync(userId.Value, id, request.Minutes, request.Cook, cancellationToken));
     }
 
     [HttpPost("{id:guid}/cancel")]

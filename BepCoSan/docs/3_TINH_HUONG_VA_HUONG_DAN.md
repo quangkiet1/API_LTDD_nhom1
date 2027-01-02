@@ -9,20 +9,22 @@ Người dùng: sinh viên ở trọ, người mới tập nấu, có 1–2 bế
 1. **Đăng ký**, đăng nhập. Lần sau mở app là vào luôn.
 2. Vào **Tủ lạnh**, nhập đồ đang có và hạn dùng.
 3. Vào **Trang chủ**, xem món nào nấu được. Món đủ đồ đứng đầu.
-4. Bấm **Nấu**, chọn 1–3 món, số người, nhanh hay chậm, số bếp.
+4. Bấm **Nấu**, chọn 1–3 món, số người ăn, nhanh hay chậm, số bếp, mấy người nấu.
 5. App **so tủ**. Thiếu thì chọn bỏ ra, thay thế hoặc đi chợ.
 6. **Soạn đồ**, tick từng thứ. Tick đủ mới bật bếp được.
-7. **Nấu**: làm theo việc trên màn hình, thấy đúng dấu hiệu thì bấm "Xong".
+7. **Nấu**: làm theo việc trên màn hình, thấy đúng dấu hiệu thì bấm "Xong". App không tự sang bước khác.
 8. Xong món nào, app **tự trừ tủ** món đó và ghi vào lịch sử.
 
 **Nên chọn kiểu nấu nào?** Mâm canh chua 4 người và rau muống 3 người:
 
-| Kiểu nấu | 1 bếp | 2 bếp | Hợp với |
-|---|---|---|---|
-| Nhanh, xen kẽ | 67 phút | **56 phút** | Đã quen tay, muốn ăn sớm |
-| Nhanh, từng món | 69 phút | 69 phút | Muốn nhanh nhưng sợ rối |
-| Chậm, xen kẽ | 105 phút | 89 phút | Mới nấu, muốn các món xong gần nhau |
-| Chậm, từng món | 101 phút | 101 phút | Lần đầu vào bếp |
+| Kiểu nấu | 1 người, 1 bếp | 1 người, 2 bếp | 2 người, 1 bếp | 2 người, 2 bếp | Hợp với |
+|---|---|---|---|---|---|
+| Nhanh, xen kẽ | 71 phút | **62 phút** | 56 phút | **45 phút** | Đã quen tay, muốn ăn sớm |
+| Nhanh, từng món | 71 phút | 71 phút | 63 phút | 63 phút | Muốn nhanh nhưng sợ rối |
+| Chậm, xen kẽ | 106 phút | 94 phút | 89 phút | 70 phút | Mới nấu, muốn các món xong gần nhau |
+| Chậm, từng món | 106 phút | 106 phút | 94 phút | 94 phút | Lần đầu vào bếp |
+
+Chỉ có 1 người và 1 bếp thì xen kẽ không nhanh hơn từng món, nên chọn từng món cho đỡ rối.
 
 ## 2. Các tình huống
 
@@ -35,7 +37,7 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 
 ### TH2. Nấu một mâm hai món, hai bếp
 **Chuyện:** Lan muốn có canh chua và rau muống trong khoảng một tiếng.
-**Cách dùng:** Chọn hai món, "Nhanh", "Xen kẽ", 2 bếp. App xếp 17 việc trong 56 phút. Trong lúc chờ nồi canh sôi, app bảo nhặt rau muống.
+**Cách dùng:** Chọn hai món, "Nhanh", "Xen kẽ", 2 bếp. App xếp 17 việc trong 62 phút, tận dụng lúc nồi này đang chờ để làm món kia.
 **API phía sau:** `POST /api/cooking-sessions`. Backend xếp lịch rồi lưu, app chỉ hiện.
 
 ### TH3. Hai món dùng chung nguyên liệu
@@ -53,17 +55,21 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 **Cách dùng:** Nhập 300 và chọn "Giữ lại phần còn thiếu". Tủ có 300 g, danh sách vẫn ghi cần mua 300 g. Không mua thêm được thì giảm số người hoặc đổi món.
 **API phía sau:** `bought` với `keepRemaining: true`.
 
-### TH6. Không có ớt, hoặc thay me bằng chanh
+### TH6. Không có ớt, hết dầu hào, hết me
 **Cách dùng:**
-- Ớt là **thành phần phụ**, bỏ ra nấu bình thường.
-- Me là **thành phần chính**, app gợi ý thay 40 g me bằng 2 quả chanh, kèm lời dặn: vắt chanh sau khi tắt bếp để không bị đắng.
+- Ớt là **thành phần phụ**: bỏ ra, mọi câu nhắc tới ớt biến mất.
+- Dầu hào là **thành phần phụ**, thay được: câu "Cho dầu hào và nước mắm vào" đổi thành "Cho nước mắm vào", lượng nước mắm tự cộng lại.
+- Me là **thành phần chính**: không thay được, vì thay là thành món khác. Đi chợ hoặc đổi món.
 
-**Lưu ý:** chữ ở bước nấu vẫn ghi "dầm me", nên phải làm theo lời dặn.
 **API phía sau:** `PUT .../ingredients/{ingredientId}` với `isSkipped` hoặc `useIngredientId`.
 
 ### TH7. Người ăn dị ứng cá
-**Cách dùng:** Bỏ tick cá lóc. App vẫn cho nấu nhưng nhắc: "Cá lóc là thành phần chính của Canh chua cá lóc, bỏ ra thì món sẽ khác vị gốc."
-**Lưu ý:** bước "Làm sạch cá" và "Hớt bọt" vẫn hiện, bấm "Xong" để qua. App **không** tự biết ai dị ứng gì, người nấu phải tự bỏ ra.
+**Cách dùng:** Bỏ tick cá lóc. App nhắc: "Cá lóc là thành phần chính của Canh chua cá lóc, bỏ ra thì món sẽ khác vị gốc." Đồng ý thì:
+- Mất luôn 3 bước của cá: sơ chế, thả cá, nấu cá chín. Không câu nào còn nhắc cá, cũng không đòi muối chà cá.
+- Lịch xếp lại: riêng món canh nấu nhanh từ 53 phút còn 33 phút.
+- **Công thức gốc không đổi.** Lần sau mở món vẫn đủ cá.
+
+**Lưu ý:** app **không** tự biết ai dị ứng gì, người nấu phải tự bỏ ra.
 **API phía sau:** `skipIngredientIds`. Cá không bị tính thiếu, không vào danh sách đi chợ, không bị trừ.
 
 ### TH8. Không hiểu "lửa vừa", "cắt khúc", "nêm 30 ml"
@@ -101,14 +107,21 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 **Cách dùng:** Mở món, bấm "Đã nấu". Tủ trừ ngay. Mạng chậm, bấm lại cũng chỉ trừ một lần.
 **API phía sau:** `POST /api/recipes/{id}/cooked` với `requestId`.
 
+### TH15. Hai người cùng nấu
+**Chuyện:** Lan nấu với bạn cùng phòng, 2 bếp.
+**Cách dùng:** Chọn "2 người nấu". Mâm trên còn 45 phút thay vì 62. Lúc đầu một người làm rau củ, người kia làm cá. Bước sau mà cần bước trước của người kia thì app ghi "Đợi người 1 xong".
+**Một người có việc bận:** bấm "Tôi bận" phía người đó, việc của họ trong lúc ấy chuyển sang người còn lại, không phải tắt bếp.
+**API phía sau:** `POST /api/cooking-sessions` với `cooks: 2`, việc của từng người nằm trong `guide.cooks`.
+
 ## 3. App báo lỗi thì làm gì
 
 | App báo | Làm gì |
 |---|---|
 | Còn ... nguyên liệu chưa soạn | Tick nốt, hoặc bỏ ra thứ không dùng |
-| Tủ không đủ nguyên liệu | Đi chợ, thay thế, bỏ ra, hoặc giảm số người |
+| Tủ không đủ nguyên liệu | Đi chợ, bỏ ra, thay thế (đồ phụ), hoặc giảm số người |
 | Đang có một buổi nấu chưa xong | Nấu tiếp hoặc hủy buổi đó |
 | Món ... chưa có số liệu thời gian | Xem công thức rồi bấm "Đã nấu" sau khi nấu |
+| ... là thành phần chính, thay thứ khác là thành món khác | Đi chợ, bỏ ra, hoặc đổi món |
 | Món này còn bước trước chưa làm | Làm theo đúng thứ tự trên màn hình |
 | Nguyên liệu này đã có trong tủ | Sửa số lượng ở tủ, không thêm mới |
 
@@ -122,7 +135,7 @@ Hủy giữa chừng: món đã nấu xong vẫn bị trừ tủ, món chưa xon
 4. Chọn canh chua và rau muống, nhanh, xen kẽ, 2 bếp. App báo thiếu nước mắm dù từng món thì đủ (TH3).
 5. Thêm vào đi chợ, bấm đã mua nước mắm. Bỏ ớt ra.
 6. Soạn đồ, bật bếp.
-7. Bấm "Xong" vài việc, chỉ vào hình cắt khúc, mức lửa và "2 muỗng canh". **Không cần chờ đủ giờ**, app cho bấm sớm.
+7. Chỉ vào các việc nhỏ: không còn câu nào nhắc ớt, vì đã bỏ ở bước 5. Bấm "Xong" vài việc, chỉ vào hình cắt khúc, mức lửa và "2 muỗng canh". **Không cần chờ đủ giờ**, app cho bấm sớm.
 8. Khi cá đang trên bếp, bấm "Tôi bận 20 phút" để app báo tắt bếp.
 9. Tắt app, mở lại: vẫn còn buổi nấu.
 10. Bấm xong hết. Mở tủ cho thầy thấy đã trừ, rồi mở lịch sử.

@@ -60,8 +60,10 @@ Mọi API của buổi nấu trả về **toàn bộ** buổi nấu, nên Flutte
 ## 4. Tạo buổi nấu
 
 ```json
-{"mode":"fast","together":true,"burners":2,"recipes":[{"recipeId":"canh_chua_ca_loc","servings":4},{"recipeId":"rau_muong_xao_toi","servings":3}]}
+{"mode":"fast","together":true,"burners":2,"cooks":1,"recipes":[{"recipeId":"canh_chua_ca_loc","servings":4},{"recipeId":"rau_muong_xao_toi","servings":3}]}
 ```
+
+`cooks` là số người nấu, 1 hoặc 2, không gửi thì là 1. Hai người thì bước trước của một món xong mới tới bước sau, dù hai bước do hai người làm.
 
 | | `together: false` (từng món) | `together: true` (nhiều món xen kẽ) |
 |---|---|---|
@@ -72,14 +74,19 @@ Trả `tasks[]` đã xếp thứ tự. Một việc:
 
 ```json
 {"taskOrder":6,"recipeId":"canh_chua_ca_loc","recipeName":"Canh chua cá lóc","stepOrder":5,
- "content":"Hạ lửa nhỏ. Múc một chén nước sôi dầm me, lọc bỏ hạt rồi đổ nước me lại vào nồi.",
+ "title":"Pha nước me",
+ "content":"Hạ lửa nhỏ, múc ra một chén nước sôi. Dầm me trong chén nước đó cho tan. Lọc bỏ hạt rồi đổ nước me vào nồi.",
+ "actions":[{"sortOrder":1,"content":"Hạ lửa nhỏ, múc ra một chén nước sôi.","doneSign":null},
+   {"sortOrder":2,"content":"Dầm me trong chén nước đó cho tan.","doneSign":"Me tan hết"},
+   {"sortOrder":3,"content":"Lọc bỏ hạt rồi đổ nước me vào nồi.","doneSign":"Nước me không còn hạt"}],
+ "cook":1,
  "startMinute":29,"activeMinutes":3,"waitMinutes":0,"burner":1,
  "heat":{"level":1,"name":"Nhỏ","waterSign":"Bọt nhỏ ở mép nồi, mặt nước gần như yên","imageAsset":"images/heat/1.png"},
- "doneSign":"Me tan hết, nước me không còn hạt",
+ "doneSign":"Me tan hết. Nước me không còn hạt.",
  "techniques":[{"techniqueId":"dam","name":"Dầm","group":"Nấu","size":null,"description":"...","imageAsset":null,
    "ingredientId":"me","ingredientName":"Me"}],
  "ingredients":[{"ingredientId":"me","name":"Me","unit":"g","quantity":40,"percent":100,"isSkipped":false}],
- "canSkip":false,"startAt":null,"doneAt":null}
+ "startAt":null,"doneAt":null}
 ```
 
 `burner`, `heat`, `size`, `imageAsset`, `doneSign`, `startAt`, `doneAt` có thể null. `startAt` chỉ có sau khi bật bếp.
@@ -87,7 +94,9 @@ Trả `tasks[]` đã xếp thứ tự. Một việc:
 - `techniques[].size` là cỡ cắt của đúng `ingredientName`, ví dụ cá dày 3 cm. `easySize` nói cùng cỡ đó bằng vật quen thuộc: "2 ngón tay khép lại". Nên hiện cả hai.
 - `techniques[].imageAsset` null khi món có cỡ riêng mà chưa có hình riêng. Lúc đó chỉ hiện chữ.
 - `ingredients[]` là lượng dùng trong bước, đã nhân theo số người và đổi theo đồ thay thế.
-- `canSkip = true`: bước chỉ dùng nguyên liệu đã bỏ, cho bấm "Xong" để qua.
+- `actions[]` là các việc nhỏ, làm theo thứ tự. Nên hiện `title` và `actions`. Món khách tự viết thì `title` null, `actions` rỗng, khi đó hiện `content`.
+- Câu chữ đã viết theo đồ đang dùng: đồ bỏ ra không còn được nhắc, đồ thay thế thì đổi tên. Bước chỉ dùng đồ đã bỏ thì **không có** trong `tasks`. `canSkip` của bản trước đã bỏ.
+- `cook` là việc của người số mấy.
 
 **Thời gian theo số người:** bước có `scalesWithServings = true` (sơ chế, đun nước) được cộng hoặc trừ theo bảng `CookingModeSettings`. Nấu nhanh 10%, nấu chậm 15% cho mỗi người chênh với khẩu phần gốc, trừ tối đa còn 50%. Sửa số trong bảng là đổi cách tính, không phải sửa code.
 
@@ -98,10 +107,13 @@ Gửi trường nào thì đổi trường đó:
 ```json
 {"isPrepared":true}
 {"isSkipped":true}
-{"useIngredientId":"chanh"}
+{"useIngredientId":"nuoc_mam"}
 ```
 
 - Bỏ được cả thành phần chính. Khi đó `warnings` của buổi nấu có câu nhắc. Không bỏ hết nguyên liệu của một món được.
+- Đổi `isSkipped` thì backend **xếp lịch lại**, `tasks` và `totalMinutes` đổi theo. Công thức gốc không đổi.
+- `isUnused = true`: không bỏ, nhưng bước dùng nó đã mất theo đồ khác. Không cần tick, không bị trừ tủ.
+- Chỉ thay được **thành phần phụ**. Thay thành phần chính trả 409 `substitute_not_allowed`.
 - Chỉ thay được bằng mã có trong `substitutes` của `check-many`. Gửi lại mã gốc để bỏ thay thế. Đổi xong phải tick lại.
 - `isEnough = false` nghĩa là tủ không đủ cho tổng các món.
 
@@ -115,6 +127,11 @@ Gửi trường nào thì đổi trường đó:
 | `nextTaskOrder`, `nextAt` | Việc tiếp theo và giờ bắt đầu |
 | `message` | Câu hiện sẵn cho người dùng |
 | `pots[]` | Các nồi đang trên bếp, nồi gấp nhất đứng đầu |
+| `cooks[]` | Việc của từng người: `cook`, `currentTaskOrder`, `nextTaskOrder`, `nextAt`, `waitingForTaskOrder`, `message` |
+
+Một người nấu thì các trường đầu là đủ. Hai người thì dùng `cooks[]`. `waitingForTaskOrder` khác null nghĩa là phải đợi người kia làm xong việc đó, chưa bấm được.
+
+**Báo bận khi có hai người:** gửi `{"minutes":20,"cook":1}`. Việc của người 1 trong 20 phút tới chuyển sang người 2. Không gửi `cook` thì coi như cả hai cùng bận.
 
 `pots[].state`:
 
@@ -137,6 +154,7 @@ Gửi trường nào thì đổi trường đó:
 |---|---|---|
 | 400 | `duplicate_recipe` | Chọn trùng món |
 | 404 | `recipe_not_found`, `session_not_found`, `task_not_found`, `session_ingredient_not_found`, `no_active_session` | Không tìm thấy, hoặc của tài khoản khác |
+| 400 | `cook_not_found` | Báo người số 2 bận mà buổi nấu chỉ có một người |
 | 409 | `recipe_timing_missing` | Món chưa có số liệu thời gian |
 | 409 | `schedule_not_found` | Không xếp được để các món xong cùng lúc |
 | 409 | `session_active` | Đang có buổi nấu chưa xong |

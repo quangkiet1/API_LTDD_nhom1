@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;
 
 namespace BepCoSan.Models;
@@ -22,7 +23,11 @@ public class CookingSessionIngredient
     public decimal Quantity { get; set; }   // đã nhân theo số người
 
     public bool IsSkipped { get; set; }
+    public bool IsUnused { get; set; }   // không bỏ, nhưng việc dùng nó đã mất theo đồ khác. Ví dụ bỏ cá thì không cần muối chà cá
     public bool IsPrepared { get; set; }
+
+    [NotMapped]
+    public bool IsNeeded => !IsSkipped && !IsUnused;
 
     public CookingSession Session { get; set; } = null!;
     public Ingredient Ingredient { get; set; } = null!;

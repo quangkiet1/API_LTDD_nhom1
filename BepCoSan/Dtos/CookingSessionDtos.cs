@@ -14,6 +14,8 @@ public sealed record CreateCookingSessionRequest
 
     [Range(1, 2)]
     public int Burners { get; init; }
+    [Range(1, 2)]
+    public int Cooks { get; init; } = 1;   // mấy người nấu
 }
 
 public sealed record UpdateSessionIngredientRequest
@@ -30,25 +32,32 @@ public sealed record BusyRequest
 {
     [Range(1, 60)]
     public int Minutes { get; init; }
+    [Range(1, 2)]
+    public int? Cook { get; init; }   // hai người nấu: ai bận. Trống = tất cả cùng bận
 }
 
 public sealed record SessionRecipeDto(string RecipeId, string Name, string? ImageAsset, int Servings, DateTimeOffset? FinishedAt);
 
 public sealed record SessionIngredientDto(string RecipeId, string IngredientId, string UsedIngredientId, string Name,
-    string Unit, decimal Quantity, bool IsOptional, bool IsSkipped, bool IsPrepared, bool IsEnough, EasyAmountDto EasyAmount);
+    string Unit, decimal Quantity, bool IsOptional, bool IsSkipped, bool IsUnused, bool IsPrepared, bool IsEnough, EasyAmountDto EasyAmount);
 
-public sealed record SessionTaskDto(int TaskOrder, string RecipeId, string RecipeName, int StepOrder, string Content,
+public sealed record SessionTaskDto(int TaskOrder, string RecipeId, string RecipeName, int StepOrder,
+    string? Title, string Content, List<StepActionDto> Actions, int Cook,
     int StartMinute, int ActiveMinutes, int WaitMinutes, int? Burner, HeatLevelDto? Heat, string? DoneSign,
-    List<StepTechniqueDto> Techniques, List<StepIngredientDto> Ingredients, bool CanSkip,
-    DateTimeOffset? StartAt, DateTimeOffset? DoneAt);   // CanSkip: bước chỉ dùng nguyên liệu đã bỏ
+    List<StepTechniqueDto> Techniques, List<StepIngredientDto> Ingredients,
+    DateTimeOffset? StartAt, DateTimeOffset? DoneAt);
 
 public sealed record PotDto(int Burner, string RecipeId, string RecipeName, int HeatLevel, DateTimeOffset ReadyAt,
     DateTimeOffset DeadlineAt, int? NextTaskOrder, string State, string Message);
 
 public sealed record SessionGuideDto(int? CurrentTaskOrder, int? NextTaskOrder, DateTimeOffset? NextAt,
-    string Message, List<PotDto> Pots);
+    string Message, List<PotDto> Pots, List<CookGuideDto> Cooks);   // các trường đầu là của người số 1
 
-public sealed record CookingSessionResponse(Guid SessionId, string Status, string Mode, bool Together, int Burners,
+// Việc của từng người. WaitingForTaskOrder: phải đợi người kia làm xong việc này
+public sealed record CookGuideDto(int Cook, int? CurrentTaskOrder, int? NextTaskOrder, DateTimeOffset? NextAt,
+    int? WaitingForTaskOrder, string Message);
+
+public sealed record CookingSessionResponse(Guid SessionId, string Status, string Mode, bool Together, int Burners, int Cooks,
     int TotalMinutes, int DelayMinutes, DateTimeOffset ServerTime, DateTimeOffset? StartedAt, DateTimeOffset? ExpectedFinishAt,
     DateTimeOffset? FinishedAt, List<SessionRecipeDto> Recipes, List<SessionIngredientDto> Ingredients,
     List<SessionTaskDto> Tasks, List<string> Warnings, SessionGuideDto? Guide);

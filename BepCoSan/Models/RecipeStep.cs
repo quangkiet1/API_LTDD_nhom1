@@ -32,6 +32,7 @@ public class RecipeStep
     public HeatLevel? Heat { get; set; }
 
     public List<RecipeStepTechnique> Techniques { get; set; } = [];
+    public List<RecipeStepAction> Actions { get; set; } = [];   // có thì Content là tên bước, không có thì Content là cả câu hướng dẫn
     public List<RecipeStepIngredient> Ingredients { get; set; } = [];
 
     [ForeignKey(nameof(RecipeId))]

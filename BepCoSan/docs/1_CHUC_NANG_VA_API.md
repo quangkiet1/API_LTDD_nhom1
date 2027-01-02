@@ -22,9 +22,9 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 | 5 | Hình quy chuẩn | 4 mức lửa, 19 kỹ thuật, 5 dụng cụ đong có hình. So cỡ cắt với đốt ngón tay, móng tay |
 | 6 | Đơn vị dễ hiểu | Đổi g, ml sang muỗng, vá, chén, tép, và ngược lại |
 | 7 | So tủ | So một món, hoặc cộng nhu cầu cả mâm rồi mới so |
-| 8 | Thiếu đồ | Bỏ ra, thay thế, hoặc thêm vào danh sách đi chợ |
+| 8 | Thiếu đồ | Bỏ ra (chính hay phụ đều được), thay thế (chỉ thành phần phụ), hoặc đi chợ. Bước nấu và lịch tự đổi theo |
 | 9 | Đi chợ | Mua xong tự vào tủ. Mua chưa đủ thì giữ lại phần còn thiếu |
-| 10 | Nấu theo hướng dẫn | 1–3 món, nhanh hoặc chậm, từng món hoặc xen kẽ, 1–2 bếp. Mỗi lúc chỉ một việc |
+| 10 | Nấu theo hướng dẫn | 1–3 món, nhanh hoặc chậm, từng món hoặc xen kẽ, 1–2 bếp, **1–2 người nấu**. Mỗi người mỗi lúc chỉ một việc. Mỗi việc chia thành các việc nhỏ, có dấu hiệu để biết đã xong |
 | 11 | Canh nồi | Báo nồi tới lúc làm tiếp, quá giờ, hoặc phải tắt bếp khi người nấu bận |
 | 12 | Trừ tủ | Xong món nào trừ nguyên liệu món đó |
 | 13 | Món của khách | Thêm, sửa, xóa món riêng, chỉ mình thấy |
@@ -96,7 +96,7 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 | 🔒 `PUT /api/cooking-sessions/{id}/recipes/{recipeId}/ingredients/{ingredientId}` | Đã soạn, bỏ ra, hoặc thay thế |
 | 🔒 `POST /api/cooking-sessions/{id}/start` | Bật bếp, chỉ được khi soạn đủ |
 | 🔒 `PUT /api/cooking-sessions/{id}/tasks/{taskOrder}/done` | Xong một việc |
-| 🔒 `POST /api/cooking-sessions/{id}/busy` | Báo bận 1–60 phút |
+| 🔒 `POST /api/cooking-sessions/{id}/busy` | Báo bận 1–60 phút. Hai người nấu thì gửi thêm `cook` để người kia làm thay |
 | 🔒 `POST /api/cooking-sessions/{id}/cancel` | Hủy buổi nấu |
 
 ### Yêu thích và lịch sử (4)
@@ -117,7 +117,7 @@ JSON mẫu của từng API: [khach-flutter.md](api/khach-flutter.md), [nau-nhie
 | Nhóm | Bảng |
 |---|---|
 | Tài khoản | `Users`, `RefreshTokens` |
-| Món ăn | `Recipes`, `RecipeIngredients`, `RecipeSteps`, `RecipeStepIngredients`, `RecipeStepTechniques` |
+| Món ăn | `Recipes`, `RecipeIngredients`, `RecipeSteps`, `RecipeStepActions`, `RecipeStepIngredients`, `RecipeStepTechniques` |
 | Danh mục | `Ingredients`, `IngredientSubstitutes`, `HeatLevels`, `Techniques`, `Measures`, `IngredientMeasures`, `CookingModeSettings` |
 | Của từng khách | `FridgeItems`, `ShoppingItems`, `FavoriteRecipes`, `CookingConfirmations` |
 | Buổi nấu | `CookingSessions`, `CookingSessionRecipes`, `CookingSessionIngredients`, `CookingTasks` |
@@ -126,7 +126,8 @@ JSON mẫu của từng API: [khach-flutter.md](api/khach-flutter.md), [nau-nhie
 
 | Bài toán | File |
 |---|---|
-| Xếp lịch nhiều món | `Services/CookingScheduler.cs` |
+| Xếp lịch nhiều món, chia việc cho 2 người | `Services/CookingScheduler.cs`, `Services/ScheduleSearch.cs` |
+| Viết câu hướng dẫn theo đồ đang dùng thật | `Services/StepText.cs` |
 | Chọn việc làm ngay, canh nồi khỏi cháy | `Services/CookingGuide.cs` |
 | Tạo buổi nấu, trừ tủ | `Services/CookingSessionService.cs` |
 | Cộng nhu cầu cả mâm, đồ thay thế | `Services/MealService.cs` |
@@ -139,12 +140,12 @@ JSON mẫu của từng API: [khach-flutter.md](api/khach-flutter.md), [nau-nhie
 Biết trước để không bị bất ngờ lúc demo:
 
 1. **Chỉ 2 trong 11 món nấu theo hướng dẫn được:** canh chua cá lóc và rau muống xào tỏi. 9 món kia chưa có số phút, nhưng vẫn xem, so tủ, đi chợ và bấm "đã nấu" được.
-2. **Chữ trong bước không tự đổi** khi bỏ hoặc thay nguyên liệu. Bỏ cá thì vẫn còn bước "Làm sạch cá", thay me bằng chanh thì bước vẫn ghi "dầm me". Phần danh sách nguyên liệu của bước thì có đổi.
-3. **Lịch nấu là lịch tốt, không chắc là ngắn nhất.** Ví dụ nấu nhanh xen kẽ 2 bếp: 2 người ra 60 phút, 3 người lại ra 55 phút.
-4. **Nấu chậm, xen kẽ với 1 bếp lâu hơn nấu từng món** (105 so với 101 phút), vì phải sơ chế hết trước rồi mới bật bếp.
+2. **Món khách tự viết** thì app giữ nguyên câu chữ, chỉ ghi thêm "Đã bỏ cà chua, bỏ qua phần này". Chỉ món có dữ liệu trong `RecipeStepActions` mới tự bỏ được từng câu.
+3. **Lịch nấu là lịch ngắn nhất tìm được trong 1,2 triệu lần thử**, chưa chứng minh là ngắn nhất tuyệt đối. Nhiều người ăn hơn thì không bao giờ ra lịch ngắn hơn (đã thử 1–8 người).
+4. **Hai người nấu dùng chung một tài khoản, một màn hình.** Chưa chia ra hai điện thoại.
 5. Số phút, chỉ số 10% và 15%, quy đổi muỗng và vá đều là **ước lượng**, chưa đo thật.
 6. Tủ lạnh và đi chợ chỉ nhập bằng g, ml, quả.
 7. Chưa có: admin, tải ảnh cho món tự thêm, đổi hoặc quên mật khẩu, nút Authorize trên Swagger.
 8. `WeatherForecast` là file mẫu của Visual Studio, nên xóa trước khi nộp.
 
-Kiểm thử: 75/75 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md).
+Kiểm thử: 89/89 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md).

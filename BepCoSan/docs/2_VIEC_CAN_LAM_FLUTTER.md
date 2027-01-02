@@ -81,7 +81,7 @@ Thanh dưới có 4 mục: **Trang chủ, Tủ lạnh, Đi chợ, Tài khoản**
 - [ ] Nút "Nấu theo hướng dẫn" chỉ mở khi `hasTiming = true`. Nút "Đã nấu" luôn có.
 
 **M7. Chọn mâm**
-- [ ] Chọn 1–3 món có `hasTiming`, số người từng món (1–20), nhanh hay chậm, từng món hay xen kẽ, 1 hay 2 bếp.
+- [ ] Chọn 1–3 món có `hasTiming`, số người từng món (1–20), nhanh hay chậm, từng món hay xen kẽ, 1 hay 2 bếp, 1 hay 2 người nấu (`cooks`).
 
 **M8. So tủ**: `POST recipes/check-many`
 - [ ] Mỗi nguyên liệu: cần, có, thiếu, dùng cho món nào.
@@ -94,16 +94,23 @@ Thanh dưới có 4 mục: **Trang chủ, Tủ lạnh, Đi chợ, Tài khoản**
 - [ ] Danh sách tick. Tick gửi `isPrepared`, bỏ ra gửi `isSkipped`, thay thế gửi `useIngredientId`.
 - [ ] Hiện tổng số phút `totalMinutes`.
 - [ ] Nút "Bật bếp" mở khi mọi dòng đã tick hoặc đã bỏ. Gọi `POST .../start`.
-- [ ] Chọn đồ thay thế thì phải hiện `note` lấy từ M8, vì chữ trong bước nấu không tự đổi.
+- [ ] Bỏ hoặc lấy lại một thứ thì backend xếp lịch lại: phải vẽ lại `tasks` và `totalMinutes` theo kết quả trả về.
+- [ ] Dòng có `isUnused = true` là đồ không còn cần (bỏ cá thì không cần muối chà cá): làm mờ, không bắt tick.
+- [ ] Chỉ hiện nút thay thế khi `substitutes` có dữ liệu. Thành phần chính không thay được.
 
 **M10. Nấu**: màn hình quan trọng nhất
-- [ ] Hiện **một việc**: tên món, nội dung, hình lửa, hình kỹ thuật, lượng nguyên liệu, dấu hiệu xong.
+- [ ] Hiện **một việc**: tên món, tên bước `title`, các việc nhỏ trong `actions` (mỗi dòng một việc, kèm `doneSign`), hình lửa, hình kỹ thuật, lượng nguyên liệu, dấu hiệu xong.
 - [ ] Việc cần hiện là `guide.currentTaskOrder`. Null là đang chờ: hiện `message`, đếm ngược tới `nextAt`, và vẫn cho làm sớm `nextTaskOrder`.
 - [ ] Các nồi trong `guide.pots`, mỗi bếp một ô, có đếm ngược. Xanh `cooking`, vàng `ready`, đỏ `overdue` và `turn_off`.
 - [ ] Nút **Xong**, **Tôi bận** (1–60 phút), **Hủy** (hỏi lại trước khi hủy).
-- [ ] `canSkip = true` thì ghi "Bước này chỉ dùng đồ đã bỏ, bấm Xong để qua".
+- [ ] `actions` rỗng (món khách tự viết) thì hiện `content`.
+- [ ] Hai người nấu: chia màn hình làm hai nửa theo `guide.cooks`, mỗi nửa một việc và một nút Xong. `waitingForTaskOrder` khác null thì hiện `message` "Đợi người kia xong...". "Tôi bận" gửi kèm `cook`.
+- [ ] **App không tự sang bước khác.** Việc làm bằng tay: người nấu bấm Xong. Việc đang nấu: hết giờ thì app kêu và hiện dấu hiệu chín, người nấu nhìn nồi rồi mới bấm.
 - [ ] `status = done` thì hiện "Nấu xong", nhắc là đã trừ tủ.
 - [ ] Nên có: giữ màn hình sáng, kêu khi nồi chuyển sang vàng hoặc đỏ.
+- [ ] Nút Xong thật to, vì tay đang ướt.
+- [ ] Nên có: app **đọc to** việc đang làm (`flutter_tts`). Không cần nhận giọng nói nên không sai được.
+- [ ] Làm sau cùng, không có cũng được: **nghe lệnh** bằng `speech_to_text`. Chỉ nhận 3 câu: "xong rồi", "đọc lại", "tôi bận". Bấm giữ nút micro mới nghe, nghe được gì thì hiện chữ đó lên, không khớp thì không làm gì. Lệnh gọi đúng API của nút bấm, nên backend không phải thêm gì.
 
 ### Đợt 3
 
@@ -227,7 +234,7 @@ final mon = await ApiClient.send('GET', 'recipes/suggestions?servings=4');
 
 ### `screens/cooking_screen.dart`: bản khung của màn hình nấu
 
-Mới có phần chạy đúng, chưa trang trí. Còn thiếu hình lửa, màu của nồi và nút Hủy.
+Mới có phần chạy đúng, chưa trang trí. Còn thiếu hình lửa, màu của nồi, nút Hủy và màn hình cho hai người nấu.
 
 ```dart
 import 'dart:async';
@@ -316,12 +323,19 @@ class _CookingScreenState extends State<CookingScreen> with WidgetsBindingObserv
       body: ListView(padding: const EdgeInsets.all(16), children: [
         for (final p in guide['pots']) Text('${p['message']} ${_conLai(p['readyAt'])}'),
         if (viec != null) ...[
-          Text(viec['content'], style: const TextStyle(fontSize: 20)),
+          if (viec['title'] != null) Text(viec['title'], style: const TextStyle(fontSize: 24)),
+          if ((viec['actions'] as List).isEmpty) Text(viec['content'], style: const TextStyle(fontSize: 20)),
+          for (final a in viec['actions'])
+            ListTile(
+              leading: Text('${a['sortOrder']}'),
+              title: Text(a['content']),
+              subtitle: a['doneSign'] == null ? null : Text('Xong khi: ${a['doneSign']}'),
+            ),
           for (final k in viec['techniques'])
             if (k['imageAsset'] != null) Image.network(ConfigUrl.image(k['imageAsset'])),
           for (final n in viec['ingredients'])
             if (!n['isSkipped']) Text('${n['name']}: ${n['easyAmount']?['text'] ?? '${n['quantity']} ${n['unit']}'}'),
-          if (viec['doneSign'] != null) Text('Xong khi: ${viec['doneSign']}'),
+          if ((viec['actions'] as List).isEmpty && viec['doneSign'] != null) Text('Xong khi: ${viec['doneSign']}'),
           ElevatedButton(onPressed: () => _goi('PUT', '/tasks/$so/done'), child: const Text('Xong')),
         ],
         TextButton(
@@ -339,6 +353,8 @@ class _CookingScreenState extends State<CookingScreen> with WidgetsBindingObserv
 **Dữ liệu trên màn hình nấu lấy từ đâu?** Từ `GET /api/cooking-sessions/{id}`. Backend đọc lịch trong database, chọn việc cần làm ngay rồi trả về. App chỉ vẽ ra.
 
 **Đồng hồ đếm ngược chạy ở đâu?** Trên điện thoại, nhưng mốc giờ `readyAt` là của backend. App lấy `readyAt` trừ giờ hiện tại, mỗi giây vẽ lại một lần.
+
+**Vì sao app không tự chuyển bước?** Mỗi người làm nhanh chậm khác nhau. App tự chuyển lúc rau chưa rửa sạch hay cá chưa chín thì món hỏng. Đồng hồ chỉ nhắc, người nấu nhìn dấu hiệu rồi mới bấm.
 
 **Tắt app thì đồng hồ có sai không?** Không. App không đếm lùi từng giây rồi lưu lại, nó tính lại từ mốc giờ mỗi lần mở.
 

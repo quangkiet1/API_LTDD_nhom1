@@ -35,7 +35,7 @@ UNION ALL
 SELECT N'7. Món điền thời gian dở dang', COUNT(*)
 FROM (SELECT RecipeId FROM RecipeSteps WHERE RecipeId NOT LIKE N'user[_]%' GROUP BY RecipeId
       HAVING COUNT(ActiveFast) > 0 AND (COUNT(ActiveFast) < COUNT(*) OR COUNT(ActiveSlow) < COUNT(*) OR COUNT(WaitMinutes) < COUNT(*)
-          OR COUNT(HoldMinutes) < COUNT(*) OR COUNT(DoneSign) < COUNT(*))) x
+          OR COUNT(HoldMinutes) < COUNT(*))) x
 UNION ALL
 SELECT N'8. Thời gian sai: tay nhanh dưới 1 phút, tay chậm ít hơn tay nhanh, hoặc số âm', COUNT(*)
 FROM RecipeSteps WHERE ActiveFast < 1 OR ActiveSlow < ActiveFast OR WaitMinutes < 0 OR HoldMinutes < 0
@@ -67,7 +67,21 @@ UNION ALL
 SELECT N'15. Cỡ cắt có số đo mà thiếu cách so sánh hoặc thiếu hình', COUNT(*)
 FROM RecipeStepTechniques t WHERE t.RecipeId NOT LIKE N'user[_]%' AND t.Size IS NOT NULL AND (t.EasySize IS NULL OR t.ImageAsset IS NULL)
 UNION ALL
-SELECT N'16. Kỹ thuật, mức lửa chưa có hình', (SELECT COUNT(*) FROM Techniques WHERE ImageAsset IS NULL) + (SELECT COUNT(*) FROM HeatLevels WHERE ImageAsset IS NULL);
+SELECT N'16. Kỹ thuật, mức lửa chưa có hình', (SELECT COUNT(*) FROM Techniques WHERE ImageAsset IS NULL) + (SELECT COUNT(*) FROM HeatLevels WHERE ImageAsset IS NULL)
+UNION ALL
+SELECT N'17. Bước có thời gian mà không có dấu hiệu nào để biết đã xong', COUNT(*)
+FROM RecipeSteps s WHERE s.RecipeId NOT LIKE N'user[_]%' AND s.ActiveFast IS NOT NULL AND s.DoneSign IS NULL
+  AND NOT EXISTS (SELECT 1 FROM RecipeStepActions a WHERE a.RecipeId = s.RecipeId AND a.StepOrder = s.StepOrder AND a.DoneSign IS NOT NULL)
+UNION ALL
+SELECT N'18. Nguyên liệu của bước không được việc nhỏ nào nhắc tới', COUNT(*)
+FROM RecipeStepIngredients i WHERE EXISTS (SELECT 1 FROM RecipeStepActions a WHERE a.RecipeId = i.RecipeId AND a.StepOrder = i.StepOrder)
+  AND NOT EXISTS (SELECT 1 FROM RecipeStepActions a WHERE a.RecipeId = i.RecipeId AND a.StepOrder = i.StepOrder
+      AND (a.Content LIKE N'%[{ ]' + REPLACE(i.IngredientId, N'_', N'[_]') + N'[,}]%'))
+UNION ALL
+SELECT N'19. Việc nhỏ nhắc tới nguyên liệu không có trong món', COUNT(*)
+FROM RecipeStepActions a CROSS APPLY STRING_SPLIT(a.Content, N'{') p
+CROSS APPLY STRING_SPLIT(CASE WHEN CHARINDEX(N'}', p.value) > 0 THEN LEFT(p.value, CHARINDEX(N'}', p.value) - 1) ELSE N'' END, N',') m
+WHERE TRIM(m.value) <> N'' AND NOT EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = a.RecipeId AND i.IngredientId = TRIM(m.value));
 
 -- Tổng quan từng món
 SELECT r.RecipeId, r.Name, r.Servings,

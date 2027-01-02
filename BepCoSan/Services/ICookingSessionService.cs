@@ -11,6 +11,6 @@ public interface ICookingSessionService
         UpdateSessionIngredientRequest request, CancellationToken cancellationToken);
     Task<CookingSessionResponse> StartAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken);
     Task<CookingSessionResponse> CompleteTaskAsync(Guid userId, Guid sessionId, int taskOrder, CancellationToken cancellationToken);
-    Task<CookingSessionResponse> BusyAsync(Guid userId, Guid sessionId, int minutes, CancellationToken cancellationToken);
+    Task<CookingSessionResponse> BusyAsync(Guid userId, Guid sessionId, int minutes, int? cook, CancellationToken cancellationToken);
     Task<CookingSessionResponse> CancelAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken);
 }

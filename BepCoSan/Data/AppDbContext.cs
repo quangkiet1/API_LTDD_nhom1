@@ -20,6 +20,7 @@ public class AppDbContext : DbContext
     public DbSet<CookingConfirmation> CookingConfirmations => Set<CookingConfirmation>();
     public DbSet<HeatLevel> HeatLevels => Set<HeatLevel>();
     public DbSet<Technique> Techniques => Set<Technique>();
+    public DbSet<RecipeStepAction> RecipeStepActions => Set<RecipeStepAction>();
     public DbSet<RecipeStepTechnique> RecipeStepTechniques => Set<RecipeStepTechnique>();
     public DbSet<IngredientSubstitute> IngredientSubstitutes => Set<IngredientSubstitute>();
     public DbSet<CookingSession> CookingSessions => Set<CookingSession>();
@@ -54,6 +55,12 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<RecipeStepTechnique>()
             .HasOne(t => t.Ingredient).WithMany().HasForeignKey(t => t.IngredientId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RecipeStepAction>()
+            .HasOne(a => a.Step).WithMany(s => s.Actions).HasForeignKey(a => new { a.RecipeId, a.StepOrder })
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RecipeStepAction>()
+            .HasOne(a => a.NeedsIngredient).WithMany().HasForeignKey(a => new { a.RecipeId, a.NeedsIngredientId })
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<RecipeStepIngredient>()
             .HasOne(i => i.Step).WithMany(s => s.Ingredients).HasForeignKey(i => new { i.RecipeId, i.StepOrder })
@@ -91,6 +98,8 @@ public class AppDbContext : DbContext
             .HasOne(s => s.Substitute).WithMany().HasForeignKey(s => s.SubstituteId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        modelBuilder.Entity<CookingSession>().Property(s => s.Cooks).HasDefaultValue(1);
+        modelBuilder.Entity<CookingTask>().Property(t => t.Cook).HasDefaultValue(1);
         modelBuilder.Entity<CookingSession>().HasIndex(s => new { s.UserId, s.Status });
         modelBuilder.Entity<CookingSessionRecipe>()
             .HasOne(r => r.Recipe).WithMany().HasForeignKey(r => r.RecipeId)

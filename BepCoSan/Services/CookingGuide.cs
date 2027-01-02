@@ -2,37 +2,39 @@ namespace BepCoSan.Services;
 
 // Một việc trong lịch, kèm giờ dự kiến và giờ đã làm xong
 public sealed record GuideTask(int TaskOrder, string RecipeId, int StepOrder, bool CanOverlapPrevious,
-    DateTimeOffset PlannedStart, int Active, int Wait, int Hold, int? Heat, int? Burner, DateTimeOffset? DoneAt);
+    DateTimeOffset PlannedStart, int Active, int Wait, int Hold, int? Heat, int? Burner, DateTimeOffset? DoneAt, int Cook = 1);
 
 // Một nồi đang trên bếp. State: cooking, ready, overdue, turn_off
 public sealed record Pot(int Burner, string RecipeId, int Heat, DateTimeOffset ReadyAt, DateTimeOffset DeadlineAt,
     int? NextTaskOrder, string State);
 
-// CurrentTaskOrder: việc làm ngay, null = đang chờ. NextAt: giờ làm việc tiếp theo
-public sealed record Guidance(int? CurrentTaskOrder, int? NextTaskOrder, DateTimeOffset? NextAt, List<Pot> Pots);
+// CurrentTaskOrder: việc làm ngay, null = đang chờ. NextAt: giờ làm việc tiếp theo. WaitingFor: đợi người kia xong việc này
+public sealed record Guidance(int? CurrentTaskOrder, int? NextTaskOrder, DateTimeOffset? NextAt, List<Pot> Pots, int? WaitingFor = null);
 
 // Chọn việc cần làm ngay và canh nồi không bị cháy
 public static class CookingGuide
 {
     private const double SafetyMargin = 1.5;   // tính dư 50% vì người mới nấu hay chậm
 
-    // Nhận: các việc trong lịch, giờ hiện tại, giờ hết bận.
+    // Nhận: các việc trong lịch, giờ hiện tại, giờ hết bận, đang hỏi cho người số mấy.
     // Trả: việc làm ngay, việc tiếp theo và các nồi đang trên bếp.
-    public static Guidance Choose(IReadOnlyList<GuideTask> tasks, DateTimeOffset now, DateTimeOffset? busyUntil)
+    public static Guidance Choose(IReadOnlyList<GuideTask> tasks, DateTimeOffset now, DateTimeOffset? busyUntil, int cook = 1)
     {
         var busy = busyUntil > now;
         var pots = FindPots(tasks, now, busy ? busyUntil : null);
-        var waiting = tasks.Where(t => t.DoneAt is null).OrderBy(t => t.PlannedStart).ThenBy(t => t.TaskOrder).ToList();
+        var waiting = tasks.Where(t => t.DoneAt is null && t.Cook == cook).OrderBy(t => t.PlannedStart).ThenBy(t => t.TaskOrder).ToList();
         if (waiting.Count == 0) return new(null, null, null, pots);
         if (busy) return new(null, waiting[0].TaskOrder, busyUntil, pots);
 
-        var next = waiting.First(t => StepsBefore(tasks, t).All(b => b.DoneAt is not null));
+        var next = waiting.FirstOrDefault(t => StepsBefore(tasks, t).All(b => b.DoneAt is not null));
+        if (next is null)   // mọi việc của mình đều phải đợi người kia
+            return new(null, waiting[0].TaskOrder, null, pots, StepsBefore(tasks, waiting[0]).First(b => b.DoneAt is null).TaskOrder);
         var startAt = CanStartAt(tasks, next, pots);
 
         var handsBusyUntil = Later(startAt, now).AddMinutes(MinutesWithoutBreak(tasks, next) * SafetyMargin);
-        // Chống cháy: làm việc này xong mà có nồi khác quá hạn thì làm nồi đó trước
+        // Chống cháy: làm việc này xong mà có nồi khác quá hạn thì làm nồi đó trước, miễn là các bước trước của nồi đó đã xong
         var danger = pots
-            .Where(p => p.NextTaskOrder is not null && p.NextTaskOrder != next.TaskOrder && p.DeadlineAt < handsBusyUntil)
+            .Where(p => p.NextTaskOrder != next.TaskOrder && waiting.Any(t => t.TaskOrder == p.NextTaskOrder && StepsBefore(tasks, t).All(b => b.DoneAt is not null)) && p.DeadlineAt < handsBusyUntil)
             .OrderBy(p => p.DeadlineAt).FirstOrDefault();
         if (danger is not null)
         {
@@ -50,7 +52,7 @@ public static class CookingGuide
     {
         var dish = tasks.Where(t => t.RecipeId == task.RecipeId).OrderBy(t => t.StepOrder).ToList();
         var i = dish.FindIndex(t => t.TaskOrder == task.TaskOrder);
-        while (i > 0 && dish[i].CanOverlapPrevious) i--;
+        while (i > 0 && dish[i].CanOverlapPrevious && dish[i - 1].StepOrder == dish[i].StepOrder - 1) i--;
         return dish.Take(i);
     }
 
@@ -90,8 +92,8 @@ public static class CookingGuide
         var minutes = task.Active;
         while (task.Wait == 0 && task.Hold == 0)
         {
-            var next = tasks.FirstOrDefault(t => t.RecipeId == task.RecipeId && t.StepOrder == task.StepOrder + 1 && t.DoneAt is null);
-            if (next is null) break;
+            var next = tasks.Where(t => t.RecipeId == task.RecipeId && t.StepOrder > task.StepOrder).MinBy(t => t.StepOrder);
+            if (next is null || next.DoneAt is not null) break;
             minutes += next.Active;
             task = next;
         }

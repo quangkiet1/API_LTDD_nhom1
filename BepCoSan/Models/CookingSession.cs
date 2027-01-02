@@ -17,6 +17,7 @@ public class CookingSession
     public string Mode { get; set; } = CookingModes.Slow;
 
     public int Burners { get; set; }
+    public int Cooks { get; set; } = 1;   // mấy người nấu
 
     [Required]
     [MaxLength(20)]

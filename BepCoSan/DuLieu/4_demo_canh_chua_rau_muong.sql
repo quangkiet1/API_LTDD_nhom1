@@ -10,23 +10,23 @@ BEGIN TRANSACTION;
 DECLARE @Buoc TABLE (RecipeId nvarchar(80), StepOrder int, Content nvarchar(2000), ActiveFast int, ActiveSlow int, WaitMinutes int,
     HeatLevel int, HoldMinutes int, DoneSign nvarchar(200), CanOverlapPrevious bit);
 INSERT INTO @Buoc VALUES
-(N'canh_chua_ca_loc', 1, N'Làm sạch cá, chà muối cho bớt tanh, rửa lại và cắt khúc.', 8, 12, 0, NULL, 60, N'Cá hết nhớt, nước rửa trong', 0),
-(N'canh_chua_ca_loc', 2, N'Cắt múi cà chua, thái lát thơm, cắt xéo đậu bắp, rửa giá đỗ. Cắt nhỏ ngò om, thái lát ớt, băm tỏi.', 10, 15, 0, NULL, 120, N'Mỗi thứ để riêng một chén, không còn gì phải cắt', 0),
-(N'canh_chua_ca_loc', 3, N'Đun nóng dầu ăn, cho tỏi vào phi thơm.', 2, 2, 0, 2, 0, N'Tỏi vàng nhạt và thơm', 0),
-(N'canh_chua_ca_loc', 4, N'Đổ nước vào nồi, mỗi người hơn 1 chén (300 ml), vặn lửa lớn và đun sôi.', 1, 2, 8, 3, 10, N'Nước sôi cuộn', 0),
-(N'canh_chua_ca_loc', 5, N'Hạ lửa nhỏ. Múc một chén nước sôi dầm me, lọc bỏ hạt rồi đổ nước me lại vào nồi.', 3, 5, 0, 1, 5, N'Me tan hết, nước me không còn hạt', 0),
-(N'canh_chua_ca_loc', 6, N'Vặn lửa vừa, thả cá vào nồi.', 1, 2, 3, 2, 2, N'Nước sôi lại, bọt đục nổi lên', 0),
-(N'canh_chua_ca_loc', 7, N'Hớt bọt cho nước trong, rồi nấu tiếp cho cá chín.', 1, 2, 7, 2, 3, N'Thịt cá trắng đục, dùng đũa tách ra dễ', 0),
-(N'canh_chua_ca_loc', 8, N'Cho thơm, cà chua và đậu bắp vào nấu.', 1, 2, 3, 2, 1, N'Đậu bắp xanh tươi, cà chua vừa mềm', 0),
-(N'canh_chua_ca_loc', 9, N'Cho trước 2 phần nước mắm và đường, để lại 1 phần. Khuấy đều rồi nếm, nhạt thì thêm từng chút.', 2, 3, 0, 2, 2, N'Nếm thấy chua ngọt, vừa miệng', 0),
-(N'canh_chua_ca_loc', 10, N'Cho giá đỗ vào, tắt bếp, rắc ngò om và ớt lên trên.', 1, 2, 0, 0, 15, N'Giá còn giòn, ngò om còn xanh', 0),
-(N'rau_muong_xao_toi', 1, N'Nhặt rau muống, rửa sạch, cắt khúc. Đập dập và băm tỏi.', 8, 14, 0, NULL, 120, N'Không còn cọng già, lá úa; tỏi băm để sẵn trong chén', 0),
-(N'rau_muong_xao_toi', 2, N'Đun sôi khoảng 6 chén nước (1,5 lít) với muối.', 1, 1, 10, 3, 10, N'Nước sôi cuộn', 1),
-(N'rau_muong_xao_toi', 3, N'Thả rau vào chần 30 giây rồi vớt ra.', 1, 1, 0, 3, 0, N'Rau chuyển xanh đậm, cọng còn cứng', 0),
-(N'rau_muong_xao_toi', 4, N'Tắt bếp. Ngâm rau vào nước lạnh rồi để ráo.', 1, 2, 0, 0, 60, N'Rau nguội, không còn nhỏ nước', 0),
-(N'rau_muong_xao_toi', 5, N'Đun nóng dầu ăn, phi một nửa tỏi.', 2, 2, 0, 2, 0, N'Tỏi vàng nhạt và thơm', 0),
-(N'rau_muong_xao_toi', 6, N'Vặn lửa lớn, cho rau vào xào cùng dầu hào và nước mắm.', 2, 2, 0, 3, 0, N'Rau xanh bóng, thấm gia vị, cọng còn giòn', 0),
-(N'rau_muong_xao_toi', 7, N'Cho phần tỏi còn lại vào, đảo đều rồi tắt bếp.', 1, 1, 0, 0, 5, N'Thơm mùi tỏi, rau chưa ra nhiều nước', 0);
+(N'canh_chua_ca_loc', 1, N'Sơ chế cá', 8, 12, 0, NULL, 60, NULL, 0),
+(N'canh_chua_ca_loc', 2, N'Sơ chế rau củ', 12, 18, 0, NULL, 120, NULL, 1),
+(N'canh_chua_ca_loc', 3, N'Phi tỏi', 2, 2, 0, 2, 0, NULL, 0),
+(N'canh_chua_ca_loc', 4, N'Đun nước', 1, 2, 8, 3, 10, NULL, 0),
+(N'canh_chua_ca_loc', 5, N'Pha nước me', 3, 5, 0, 1, 5, NULL, 0),
+(N'canh_chua_ca_loc', 6, N'Thả cá', 1, 2, 3, 2, 2, NULL, 0),
+(N'canh_chua_ca_loc', 7, N'Nấu cá chín', 1, 2, 7, 2, 3, NULL, 0),
+(N'canh_chua_ca_loc', 8, N'Cho rau củ', 1, 2, 3, 2, 1, NULL, 0),
+(N'canh_chua_ca_loc', 9, N'Nêm nếm', 2, 3, 0, 2, 2, NULL, 0),
+(N'canh_chua_ca_loc', 10, N'Tắt bếp', 1, 2, 0, 0, 15, NULL, 0),
+(N'rau_muong_xao_toi', 1, N'Sơ chế rau và tỏi', 10, 16, 0, NULL, 120, NULL, 0),
+(N'rau_muong_xao_toi', 2, N'Đun nước chần rau', 1, 1, 10, 3, 10, NULL, 1),
+(N'rau_muong_xao_toi', 3, N'Chần rau', 1, 1, 0, 3, 0, NULL, 0),
+(N'rau_muong_xao_toi', 4, N'Làm nguội rau', 1, 2, 0, 0, 60, NULL, 0),
+(N'rau_muong_xao_toi', 5, N'Phi tỏi', 2, 2, 0, 2, 0, NULL, 0),
+(N'rau_muong_xao_toi', 6, N'Xào rau', 2, 2, 0, 3, 0, NULL, 0),
+(N'rau_muong_xao_toi', 7, N'Tắt bếp', 1, 1, 0, 0, 5, NULL, 0);
 
 -- Sửa bước đã có, thêm bước chưa có. Không xóa hết rồi thêm lại, vì buổi nấu cũ còn trỏ tới các bước này
 UPDATE s SET Content = b.Content, ActiveFast = b.ActiveFast, ActiveSlow = b.ActiveSlow, WaitMinutes = b.WaitMinutes,
@@ -34,6 +34,59 @@ UPDATE s SET Content = b.Content, ActiveFast = b.ActiveFast, ActiveSlow = b.Acti
 FROM RecipeSteps s JOIN @Buoc b ON b.RecipeId = s.RecipeId AND b.StepOrder = s.StepOrder;
 INSERT INTO RecipeSteps (RecipeId, StepOrder, Content, ActiveFast, ActiveSlow, WaitMinutes, HeatLevel, HoldMinutes, DoneSign, CanOverlapPrevious)
 SELECT * FROM @Buoc b WHERE NOT EXISTS (SELECT 1 FROM RecipeSteps s WHERE s.RecipeId = b.RecipeId AND s.StepOrder = b.StepOrder);
+
+-- Việc nhỏ trong từng bước, kèm dấu hiệu để biết đã xong. Content của bước lúc này là tên bước.
+-- {ca_chua, thom} là tên nguyên liệu: bỏ cà chua thì chỉ còn thơm, bỏ cả hai thì mất luôn việc đó.
+-- Cột cuối: bỏ nguyên liệu này thì việc này cũng mất, dù câu không nhắc tên nó
+DELETE FROM RecipeStepActions WHERE RecipeId IN (SELECT RecipeId FROM @Buoc);
+INSERT INTO RecipeStepActions (RecipeId, StepOrder, SortOrder, Content, DoneSign, NeedsIngredientId) VALUES
+(N'canh_chua_ca_loc', 1, 1, N'Cạo sạch nhớt và màng đen trong bụng {ca_loc}.', N'Sờ vào không còn nhớt', NULL),
+(N'canh_chua_ca_loc', 1, 2, N'Chà {muoi} lên khắp {ca_loc} cho bớt tanh.', NULL, N'ca_loc'),
+(N'canh_chua_ca_loc', 1, 3, N'Rửa {ca_loc} dưới vòi nước.', N'Nước rửa trong', NULL),
+(N'canh_chua_ca_loc', 1, 4, N'Cắt khúc {ca_loc}.', N'Mỗi khúc dày bằng 2 ngón tay khép lại', NULL),
+(N'canh_chua_ca_loc', 1, 5, N'Rửa dao, thớt và tay bằng xà phòng trước khi đụng vào rau.', NULL, N'ca_loc'),
+(N'canh_chua_ca_loc', 2, 1, N'Rửa {ca_chua, thom, dau_bap, ot} dưới vòi nước.', N'Vỏ sạch, không còn đất', NULL),
+(N'canh_chua_ca_loc', 2, 2, N'Rửa {gia_do, rau_ngo} trong chậu, nhấc rau ra rồi mới đổ nước, làm 3 lần.', N'Đáy chậu không còn cát', NULL),
+(N'canh_chua_ca_loc', 2, 3, N'Cắt múi {ca_chua}.', NULL, NULL),
+(N'canh_chua_ca_loc', 2, 4, N'Cắt bỏ mắt rồi thái lát {thom}.', NULL, NULL),
+(N'canh_chua_ca_loc', 2, 5, N'Cắt bỏ cuống rồi cắt xéo {dau_bap}.', NULL, NULL),
+(N'canh_chua_ca_loc', 2, 6, N'Cắt nhỏ {rau_ngo}.', NULL, NULL),
+(N'canh_chua_ca_loc', 2, 7, N'Thái lát {ot}.', NULL, NULL),
+(N'canh_chua_ca_loc', 2, 8, N'Băm {toi}.', NULL, N'dau_an'),
+(N'canh_chua_ca_loc', 3, 1, N'Đun nóng {dau_an}.', N'Dầu gợn sóng, chưa bốc khói', N'toi'),
+(N'canh_chua_ca_loc', 3, 2, N'Cho {toi} vào, đảo liên tục.', N'Tỏi vàng nhạt và thơm', N'dau_an'),
+(N'canh_chua_ca_loc', 4, 1, N'Đổ nước từ từ sát thành nồi, mỗi người hơn 1 chén (300 ml).', NULL, NULL),
+(N'canh_chua_ca_loc', 4, 2, N'Vặn lửa lớn, đun sôi.', N'Nước sôi cuộn', NULL),
+(N'canh_chua_ca_loc', 5, 1, N'Hạ lửa nhỏ, múc ra một chén nước sôi.', NULL, N'me'),
+(N'canh_chua_ca_loc', 5, 2, N'Dầm {me} trong chén nước đó cho tan.', N'Me tan hết', NULL),
+(N'canh_chua_ca_loc', 5, 3, N'Lọc bỏ hạt rồi đổ nước me vào nồi.', N'Nước me không còn hạt', N'me'),
+(N'canh_chua_ca_loc', 6, 1, N'Vặn lửa vừa, thả {ca_loc} vào nồi. Không khuấy để cá khỏi nát.', N'Nước sôi lại, bọt đục nổi lên', NULL),
+(N'canh_chua_ca_loc', 7, 1, N'Hớt bọt cho nước trong.', NULL, N'ca_loc'),
+(N'canh_chua_ca_loc', 7, 2, N'Nấu tiếp cho {ca_loc} chín.', N'Chỗ dày nhất trắng đục, dùng đũa tách ra dễ', NULL),
+(N'canh_chua_ca_loc', 8, 1, N'Cho {thom} vào nồi.', NULL, NULL),
+(N'canh_chua_ca_loc', 8, 2, N'Cho {ca_chua} vào nồi.', N'Cà chua vừa mềm', NULL),
+(N'canh_chua_ca_loc', 8, 3, N'Cho {dau_bap} vào nồi.', N'Đậu bắp còn xanh, không nhũn', NULL),
+(N'canh_chua_ca_loc', 9, 1, N'Cho trước 2 phần {nuoc_mam, duong}, để lại 1 phần.', NULL, NULL),
+(N'canh_chua_ca_loc', 9, 2, N'Khuấy đều, chờ 1 phút rồi nếm.', N'Chua ngọt, vừa miệng', NULL),
+(N'canh_chua_ca_loc', 9, 3, N'Nhạt thì thêm mỗi lần nửa muỗng cà phê. Mặn thì thêm nước.', NULL, NULL),
+(N'canh_chua_ca_loc', 10, 1, N'Cho {gia_do} vào, đảo nhẹ một lượt.', N'Giá còn giòn', NULL),
+(N'canh_chua_ca_loc', 10, 2, N'Tắt bếp.', NULL, NULL),
+(N'canh_chua_ca_loc', 10, 3, N'Rắc {rau_ngo, ot} lên trên.', NULL, NULL),
+(N'rau_muong_xao_toi', 1, 1, N'Nhặt {rau_muong}, bỏ lá úa và cọng già.', N'Bẻ cọng nghe giòn', NULL),
+(N'rau_muong_xao_toi', 1, 2, N'Rửa {rau_muong} trong chậu, nhấc rau ra rồi mới đổ nước, làm 3 lần.', N'Đáy chậu không còn cát', NULL),
+(N'rau_muong_xao_toi', 1, 3, N'Cắt khúc {rau_muong}.', NULL, NULL),
+(N'rau_muong_xao_toi', 1, 4, N'Đập dập rồi băm {toi}.', N'Tỏi để sẵn trong chén', NULL),
+(N'rau_muong_xao_toi', 2, 1, N'Đun sôi khoảng 6 chén nước (1,5 lít).', N'Nước sôi cuộn', N'rau_muong'),
+(N'rau_muong_xao_toi', 2, 2, N'Cho {muoi} vào nước.', NULL, N'rau_muong'),
+(N'rau_muong_xao_toi', 3, 1, N'Thả {rau_muong} vào nước đang sôi, đếm 30 giây rồi vớt ra.', N'Rau xanh đậm, cọng còn cứng', NULL),
+(N'rau_muong_xao_toi', 4, 1, N'Tắt bếp.', NULL, N'rau_muong'),
+(N'rau_muong_xao_toi', 4, 2, N'Ngâm {rau_muong} vào nước lạnh rồi vớt ra để ráo.', N'Rau nguội, không còn nhỏ nước', NULL),
+(N'rau_muong_xao_toi', 5, 1, N'Lau khô chảo, đun nóng {dau_an}.', N'Dầu gợn sóng, chưa bốc khói', NULL),
+(N'rau_muong_xao_toi', 5, 2, N'Phi một nửa {toi}, đảo liên tục.', N'Tỏi vàng nhạt và thơm', NULL),
+(N'rau_muong_xao_toi', 6, 1, N'Vặn lửa lớn, cho {rau_muong} vào đảo nhanh tay.', NULL, NULL),
+(N'rau_muong_xao_toi', 6, 2, N'Cho {dau_hao, nuoc_mam} vào, đảo đều.', N'Rau xanh bóng, cọng còn giòn', NULL),
+(N'rau_muong_xao_toi', 7, 1, N'Cho nửa {toi} còn lại vào, đảo đều.', N'Thơm mùi tỏi', NULL),
+(N'rau_muong_xao_toi', 7, 2, N'Tắt bếp ngay.', N'Rau chưa ra nhiều nước', NULL);
 
 -- 2. Kỹ thuật của từng bước, đúng thứ tự làm. Size để trống thì lấy cỡ chuẩn trong từ điển
 DELETE FROM RecipeStepTechniques WHERE RecipeId IN (SELECT RecipeId FROM @Buoc);
@@ -102,8 +155,8 @@ INSERT INTO RecipeStepIngredients (RecipeId, StepOrder, IngredientId, [Percent])
 (N'rau_muong_xao_toi', 7, N'toi', 50);
 
 -- 3. Thời gian chung của món = nấu nhanh, một mình món đó
-UPDATE Recipes SET CookTimeMinutes = 51 WHERE RecipeId = N'canh_chua_ca_loc';
-UPDATE Recipes SET CookTimeMinutes = 18 WHERE RecipeId = N'rau_muong_xao_toi';
+UPDATE Recipes SET CookTimeMinutes = 53 WHERE RecipeId = N'canh_chua_ca_loc';
+UPDATE Recipes SET CookTimeMinutes = 20 WHERE RecipeId = N'rau_muong_xao_toi';
 
 -- Nhiều người ăn thì các bước này lâu hơn: sơ chế, đun nước
 UPDATE RecipeSteps SET ScalesWithServings = 1
@@ -127,10 +180,10 @@ UPDATE ri SET IsOptional = CASE WHEN p.IngredientId IS NULL THEN 0 ELSE 1 END
 FROM RecipeIngredients ri LEFT JOIN @Phu p ON p.RecipeId = ri.RecipeId AND p.IngredientId = ri.IngredientId
 WHERE ri.RecipeId IN (SELECT RecipeId FROM @Phu);
 
--- 5. Nguyên liệu thay thế. Ratio: 1 đơn vị gốc đổi ra bao nhiêu đơn vị thay
+-- 5. Nguyên liệu thay thế, chỉ dùng cho thành phần phụ. Ratio: 1 đơn vị gốc đổi ra bao nhiêu đơn vị thay
+DELETE FROM IngredientSubstitutes WHERE IngredientId = N'me' AND SubstituteId = N'chanh';   -- me là thành phần chính, bản trước có ghi
 DECLARE @Thay TABLE (IngredientId nvarchar(64), SubstituteId nvarchar(64), Ratio decimal(10,4), Note nvarchar(200));
 INSERT INTO @Thay VALUES
-(N'me', N'chanh', 0.05, N'40 g me đổi thành 2 quả chanh. Vắt chanh sau khi tắt bếp để không bị đắng.'),
 (N'dau_hao', N'nuoc_mam', 0.5, N'Nước mắm mặn hơn nên chỉ dùng một nửa.'),
 (N'hanh_tim', N'toi', 0.5, N'Tỏi nồng hơn nên dùng một nửa.');
 INSERT INTO IngredientSubstitutes (IngredientId, SubstituteId, Ratio, Note)

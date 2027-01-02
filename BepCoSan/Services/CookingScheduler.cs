@@ -13,53 +13,51 @@ public sealed class PlanStep
 
     public int Start { get; set; }
     public int? Burner { get; set; }
+    public int Cook { get; set; } = 1;   // người số mấy làm
 
     public int HandsEnd => Start + Active;
     public int End => Start + Active + Wait;
     public bool UsesBurner => Heat is not null;
 }
 
-// Xếp lịch nấu theo 3 luật: tay làm một việc mỗi lúc, không quá số bếp, không để món quá hạn
+// Xếp lịch nấu theo 4 luật: mỗi người làm một việc mỗi lúc, không quá số bếp,
+// bước trước xong mới tới bước sau, không để món quá hạn
 public static class CookingScheduler
 {
-    private const int MaxTries = 1_500_000;   // giới hạn số lần thử để API không bị treo
-
-    private static readonly int[] EarlyFinish = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30];   // món xong sớm hơn giờ ăn mấy phút
+    // Xếp lịch theo lựa chọn của người dùng.
+    // Nhận: các món, xen kẽ hay từng món, số bếp, số người nấu, có sơ chế hết trước không, số phút nghỉ khi đổi món.
+    // Trả: lịch nấu, null nếu không xếp được.
+    public static List<PlanStep>? Plan(IReadOnlyList<List<PlanStep>> dishes, bool together, int burners, int cooks, bool prepFirst, int rest)
+    {
+        var oneByOne = OneByOne(dishes, burners, !prepFirst, cooks);
+        if (!together) return oneByOne;
+        var plan = Together(dishes, burners, prepFirst, rest, cooks);
+        // Nấu xen kẽ không được lâu hơn nấu từng món. Lâu hơn thì bỏ phút nghỉ khi đổi món
+        if (rest > 0 && (plan is null || plan.Max(s => s.End) > oneByOne.Max(s => s.End)))
+            plan = Together(dishes, burners, prepFirst, 0, cooks) ?? plan;
+        return plan;
+    }
 
     // Xếp nhiều món xen kẽ, các món xong gần nhau.
-    // Nhận: các món, số bếp, có sơ chế hết trước không, số phút nghỉ khi đổi món.
+    // Nhận: các món, số bếp, có sơ chế hết trước không, số phút nghỉ khi đổi món, số người nấu.
     // Trả: lịch ngắn nhất tìm được, null nếu không xếp được.
-    public static List<PlanStep>? Together(IReadOnlyList<List<PlanStep>> dishes, int burners, bool prepFirst, int rest)
+    public static List<PlanStep>? Together(IReadOnlyList<List<PlanStep>> dishes, int burners, bool prepFirst, int rest, int cooks = 1)
     {
-        List<PlanStep>? best = null;
-        var bestLength = int.MaxValue;
-        var tries = 0;
-
-        foreach (var early in EarlyFinishChoices(dishes, 0))
-        foreach (var order in Permutations([.. Enumerable.Range(0, dishes.Count)]))
-        {
-            if (tries > MaxTries) break;
-            var placed = TryPlace(dishes, order, early, burners, prepFirst, rest, ref tries);
-            if (placed is null) continue;
-            var length = -placed.Min(s => s.Start);
-            if (length >= bestLength) continue;
-            bestLength = length;
-            best = placed.Select(Copy).ToList();
-        }
-
-        return best is null ? null : Finish(best, burners);
+        var plan = new ScheduleSearch(dishes, burners, prepFirst, rest, cooks).Run();
+        return plan is null ? null : Finish(plan, burners);
     }
 
     // Xếp từng món, xong món này mới tới món kia.
-    // Nhận: các món, số bếp, có được làm chồng bước trong cùng món không.
+    // Nhận: các món, số bếp, có được làm chồng bước trong cùng món không, số người nấu.
     // Trả: lịch của tất cả món nối tiếp nhau.
-    public static List<PlanStep> OneByOne(IReadOnlyList<List<PlanStep>> dishes, int burners, bool overlapInsideDish)
+    public static List<PlanStep> OneByOne(IReadOnlyList<List<PlanStep>> dishes, int burners, bool overlapInsideDish, int cooks = 1)
     {
         var result = new List<PlanStep>();
         var time = 0;
         foreach (var dish in dishes.OrderByDescending(d => d[^1].Hold))
         {
-            var plan = (overlapInsideDish ? Together([dish], burners, false, 0) : null) ?? StepByStep(dish);
+            // Hai người mà làm lần lượt từng bước thì một người đứng không, nên cho làm chồng
+            var plan = (overlapInsideDish || cooks > 1 ? Together([dish], burners, !overlapInsideDish, 0, cooks) : null) ?? StepByStep(dish);
             foreach (var step in plan) step.Start += time;
             time = plan.Max(s => s.End);
             result.AddRange(plan);
@@ -79,84 +77,13 @@ public static class CookingScheduler
         return plan;
     }
 
-    // Thử xếp theo một thứ tự món. Trả null nếu vướng.
-    private static List<PlanStep>? TryPlace(IReadOnlyList<List<PlanStep>> dishes, int[] order, int[] early,
-        int burners, bool prepFirst, int rest, ref int tries)
-    {
-        var placed = new List<PlanStep>();
-        foreach (var d in order)
-            if (!Place(dishes[d], CookingSteps(dishes[d]), early[d], placed, null, burners, rest, ref tries)) return null;
-
-        int? prepDeadline = prepFirst ? placed.Min(s => s.Start) : null;
-        foreach (var d in order)
-            if (!Place(dishes[d], PrepSteps(dishes[d]), early[d], placed, prepDeadline, burners, rest, ref tries)) return null;
-        return placed;
-    }
-
-    // Đặt bước cuối sát giờ ăn rồi lùi dần về bước đầu (quay lui).
-    // Nhận: các bước còn phải đặt (steps) và các bước đã đặt (placed).
-    // Trả: true nếu đặt được hết.
-    private static bool Place(List<PlanStep> dish, List<PlanStep> steps, int early, List<PlanStep> placed,
-        int? prepDeadline, int burners, int rest, ref int tries)
-    {
-        if (steps.Count == 0) return true;
-        var step = steps[^1];
-        var others = steps[..^1];
-
-        var followers = placed.Where(p => p.RecipeId == step.RecipeId && MustWaitFor(dish, p, step)).ToList();
-        var latestEnd = followers.Count == 0 ? -early : followers.Min(f => f.Start);
-        var earliestEnd = followers.Count == 0 ? latestEnd : latestEnd - step.Hold;
-
-        for (var end = latestEnd; end >= earliestEnd; end--)
-        {
-            if (++tries > MaxTries) return false;
-            step.Start = end - step.Active - step.Wait;
-            if (prepDeadline is not null && step.HandsEnd > prepDeadline) continue;
-            if (!HandsFree(step, placed, rest) || !BurnerFree(step, dish, placed, burners)) continue;
-
-            // Đặt thử bước này, bước trước không đặt được thì gỡ ra và dời sớm hơn 1 phút
-            placed.Add(step);
-            if (Place(dish, others, early, placed, prepDeadline, burners, rest, ref tries)) return true;
-            placed.Remove(step);
-        }
-        return false;
-    }
-
-    // Trả true nếu bước later phải đợi bước step xong
-    private static bool MustWaitFor(List<PlanStep> dish, PlanStep later, PlanStep step)
-    {
-        var i = dish.IndexOf(later);
-        while (i > 0 && dish[i].CanOverlapPrevious) i--;
-        return dish.IndexOf(step) < i;
-    }
-
-    // Luật 1: trả true nếu lúc đó tay đang rảnh
-    private static bool HandsFree(PlanStep step, List<PlanStep> placed, int rest) => placed.All(p =>
-    {
-        var gap = p.RecipeId == step.RecipeId ? 0 : rest;
-        return step.HandsEnd + gap <= p.Start || p.HandsEnd + gap <= step.Start;
-    });
-
-    // Luật 2: trả true nếu còn bếp trống
-    private static bool BurnerFree(PlanStep step, List<PlanStep> dish, List<PlanStep> placed, int burners)
-    {
-        if (!step.UsesBurner) return true;
-        var all = placed.Append(step).ToList();
-        for (var minute = step.Start; minute < BurnerEnd(step, all); minute++)
-            if (all.Count(p => p.UsesBurner && p.Start <= minute && minute < BurnerEnd(p, all)) > burners) return false;
-        return true;
-    }
-
     // Trả về phút mà nồi rời khỏi bếp
     public static int BurnerEnd(PlanStep step, IEnumerable<PlanStep> all)
     {
         if (step.Heat == 0) return step.End;
-        var next = all.FirstOrDefault(p => p.RecipeId == step.RecipeId && p.StepOrder == step.StepOrder + 1);
+        var next = all.Where(p => p.RecipeId == step.RecipeId && p.StepOrder > step.StepOrder).MinBy(p => p.StepOrder);
         return next is not null && next.UsesBurner ? Math.Max(next.Start, step.End) : step.End;
     }
-
-    private static List<PlanStep> PrepSteps(List<PlanStep> dish) => dish.TakeWhile(s => !s.UsesBurner).ToList();
-    private static List<PlanStep> CookingSteps(List<PlanStep> dish) => dish.SkipWhile(s => !s.UsesBurner).ToList();
 
     // Đổi giờ về mốc 0, sắp theo thời gian và gán số bếp
     private static List<PlanStep> Finish(List<PlanStep> plan, int burners)
@@ -165,37 +92,21 @@ public static class CookingScheduler
         foreach (var step in plan) step.Start -= first;
         var sorted = plan.OrderBy(s => s.Start).ThenBy(s => s.StepOrder).ToList();
 
+        PlanStep? Previous(PlanStep step) => sorted.Where(p => p.RecipeId == step.RecipeId && p.StepOrder < step.StepOrder).MaxBy(p => p.StepOrder);
         var freeAt = new int[burners];
-        foreach (var step in sorted.Where(s => s.UsesBurner))
+        // Cùng một phút thì nồi đang trên bếp giữ chỗ trước, rồi mới tới nồi mới
+        foreach (var step in sorted.Where(s => s.UsesBurner).OrderBy(s => s.Start).ThenByDescending(s => Previous(s) is { Heat: > 0 }))
         {
-            var previous = sorted.FirstOrDefault(p => p.RecipeId == step.RecipeId && p.StepOrder == step.StepOrder - 1
-                && p.UsesBurner && p.Heat != 0);
-            var burner = previous?.Burner - 1 ?? Array.FindIndex(freeAt, free => free <= step.Start);
+            var burner = Previous(step) is { Heat: > 0 } pot ? pot.Burner!.Value - 1 : Array.FindIndex(freeAt, free => free <= step.Start);
             step.Burner = burner + 1;
             freeAt[burner] = BurnerEnd(step, sorted);
         }
         return sorted;
     }
 
-    private static PlanStep Copy(PlanStep s) => new()
+    internal static PlanStep Copy(PlanStep s) => new()
     {
         RecipeId = s.RecipeId, StepOrder = s.StepOrder, Active = s.Active, Wait = s.Wait, Hold = s.Hold,
-        Heat = s.Heat, CanOverlapPrevious = s.CanOverlapPrevious, Start = s.Start
+        Heat = s.Heat, CanOverlapPrevious = s.CanOverlapPrevious, Start = s.Start, Cook = s.Cook
     };
-
-    private static IEnumerable<int[]> EarlyFinishChoices(IReadOnlyList<List<PlanStep>> dishes, int index)
-    {
-        if (index == dishes.Count) { yield return []; yield break; }
-        foreach (var rest in EarlyFinishChoices(dishes, index + 1))
-        foreach (var minute in EarlyFinish.Where(m => m <= dishes[index][^1].Hold))
-            yield return [minute, .. rest];
-    }
-
-    private static IEnumerable<int[]> Permutations(int[] items)
-    {
-        if (items.Length < 2) { yield return items; yield break; }
-        foreach (var first in items)
-        foreach (var rest in Permutations([.. items.Where(i => i != first)]))
-            yield return [first, .. rest];
-    }
 }

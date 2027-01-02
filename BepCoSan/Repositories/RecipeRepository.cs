@@ -61,7 +61,9 @@ public class RecipeRepository : IRecipeRepository
             .OrderBy(s => s.StepOrder)
             .Select(s => new RecipeStepDto(
                 s.StepOrder,
+                null,
                 s.Content,
+                new List<StepActionDto>(),
                 s.ActiveFast,
                 s.ActiveSlow,
                 s.WaitMinutes,
@@ -88,6 +90,17 @@ public class RecipeRepository : IRecipeRepository
             MeasureQuantity = i.MeasureId is null ? null
                 : Math.Round(i.Quantity / measures[i.IngredientId].Single(m => m.MeasureId == i.MeasureId).BaseQuantity, 2),
             EasyAmount = KitchenMeasure.Describe(i.Quantity, i.Unit, measures[i.IngredientId], i.MeasureId)
+        }).ToList();
+        // Món có chia việc nhỏ thì ghép các việc thành câu hướng dẫn
+        var names = ingredients.ToDictionary(i => i.IngredientId, i => i.Name, StringComparer.OrdinalIgnoreCase);
+        var actions = (await _db.RecipeStepActions.AsNoTracking().Where(a => a.RecipeId == recipeId).ToListAsync()).ToLookup(a => a.StepOrder);
+        steps = steps.Select(s =>
+        {
+            var list = StepText.Write(actions[s.StepOrder], id => names.GetValueOrDefault(id));
+            return list.Count == 0 ? s : s with
+            {
+                Title = s.Content, Content = string.Join(" ", list.Select(a => a.Content)), Actions = list, DoneSign = s.DoneSign ?? StepText.JoinSigns(list)
+            };
         }).ToList();
         steps = steps.Select(s => s with
         {

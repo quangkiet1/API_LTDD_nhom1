@@ -70,7 +70,8 @@ public sealed class MealService(AppDbContext db, TimeProvider clock) : IMealServ
                 Math.Max(0, required - available), available >= required,
                 group.All(n => n.IsOptional), fridge.Expired(group.Key),
                 group.Select(n => n.RecipeName).ToList(),
-                substitutes.Where(s => Same(s.IngredientId, group.Key)).Select(s =>
+                // Chỉ gợi ý thay thành phần phụ. Thay thành phần chính là ra món khác
+                substitutes.Where(s => group.Any(n => n.IsOptional) && Same(s.IngredientId, group.Key)).Select(s =>
                 {
                     var need = Scale(required, s.Ratio);
                     var have = fridge.Usable(s.SubstituteId);

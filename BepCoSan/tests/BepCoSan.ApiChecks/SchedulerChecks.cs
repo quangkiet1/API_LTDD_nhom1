@@ -9,13 +9,13 @@ internal static class SchedulerChecks
     // Mỗi bước: tay nhanh, tay chậm, chờ, lửa, để thêm được, làm chồng
     private static readonly (int, int, int, int?, int, bool)[] Soup =
     [
-        (8, 12, 0, null, 60, false), (10, 15, 0, null, 120, false), (2, 2, 0, 2, 0, false), (1, 2, 8, 3, 10, false),
+        (8, 12, 0, null, 60, false), (12, 18, 0, null, 120, true), (2, 2, 0, 2, 0, false), (1, 2, 8, 3, 10, false),
         (3, 5, 0, 1, 5, false), (1, 2, 3, 2, 2, false), (1, 2, 7, 2, 3, false), (1, 2, 3, 2, 1, false),
         (2, 3, 0, 2, 2, false), (1, 2, 0, 0, 15, false)
     ];
     private static readonly (int, int, int, int?, int, bool)[] Greens =
     [
-        (8, 14, 0, null, 120, false), (1, 1, 10, 3, 10, true), (1, 1, 0, 3, 0, false), (1, 2, 0, 0, 60, false),
+        (10, 16, 0, null, 120, false), (1, 1, 10, 3, 10, true), (1, 1, 0, 3, 0, false), (1, 2, 0, 0, 60, false),
         (2, 2, 0, 2, 0, false), (2, 2, 0, 3, 0, false), (1, 1, 0, 0, 5, false)
     ];
     private static readonly (int, int, int, int?, int, bool)[] Pork =
@@ -27,9 +27,12 @@ internal static class SchedulerChecks
     public static void Run()
     {
         DemoMeal();
+        ModesAndServings();
         RandomMeals();
         SafetyGate();
-        SlowCook();
+        TwoCooksGuide();
+        SlowCook(1);
+        SlowCook(2);
         Console.WriteLine("PASS: LICH scheduler checks completed.");
     }
 
@@ -47,6 +50,49 @@ internal static class SchedulerChecks
         var slow = CookingScheduler.Together([Dish("canh", Soup, true), Dish("rau", Greens, true), Dish("thit", Pork, true)], 2, true, 1);
         Console.WriteLine($"INFO: chậm, 3 món xen kẽ: {(slow is null ? "không xếp được" : Length(slow) + " phút")} ({watch.ElapsedMilliseconds} ms)");
         if (slow is not null) Validate(slow, 2, 1, false);
+    }
+
+    // Nhiều người ăn hơn thì không được nhanh hơn, xen kẽ không lâu hơn từng món, hai người không lâu hơn một người
+    private static void ModesAndServings()
+    {
+        foreach (var slow in new[] { false, true })
+        foreach (var burners in new[] { 1, 2 })
+        {
+            int[] before = [0, 0];
+            foreach (var servings in new[] { 1, 2, 3, 4, 5, 6, 8 })
+            {
+                List<PlanStep>[] dishes = [Dish("canh", Soup, slow, 60 + 10 * servings, [1, 2, 4]), Dish("rau", Greens, slow, 70 + 10 * servings, [1])];
+                var lengths = new int[2];
+                foreach (var cooks in new[] { 1, 2 })
+                {
+                    var mixed = CookingScheduler.Plan(dishes, true, burners, cooks, slow, slow ? 1 : 0);
+                    var oneByOne = CookingScheduler.Plan(dishes, false, burners, cooks, slow, slow ? 1 : 0)!;
+                    Check(mixed is not null, $"{servings} người, {burners} bếp: không xếp được.");
+                    Validate(mixed!, burners, 0, false, cooks);
+                    Validate(oneByOne, burners, 0, true, cooks);
+                    Check(Length(mixed!) <= Length(oneByOne), $"{servings} người, {burners} bếp, {cooks} người nấu: xen kẽ lâu hơn từng món.");
+                    Check(Length(mixed!) >= before[cooks - 1], $"{servings} người ăn lại nhanh hơn ít người ăn ({burners} bếp, {cooks} người nấu).");
+                    lengths[cooks - 1] = before[cooks - 1] = Length(mixed!);
+                }
+                Check(lengths[1] < lengths[0], "Hai người nấu phải nhanh hơn một người.");
+            }
+            Console.WriteLine($"PASS: {(slow ? "chậm" : "nhanh")}, {burners} bếp, 1–8 người ăn: lâu dần theo số người, 8 người ăn cần {before[0]} phút, hai người nấu {before[1]} phút");
+        }
+    }
+
+    private static void TwoCooksGuide()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddHours(1);
+        List<GuideTask> tasks = [new(1, "rau", 1, false, now, 8, 0, 60, null, null, null, 1), new(2, "rau", 2, false, now.AddMinutes(8), 2, 0, 0, 3, 1, null, 2)];
+        var second = CookingGuide.Choose(tasks, now, null, 2);
+        Check(CookingGuide.Choose(tasks, now, null, 1).CurrentTaskOrder == 1 && second.CurrentTaskOrder is null && second.WaitingFor == 1, "Người 2 phải đợi người 1 làm xong rau.");
+        tasks[0] = tasks[0] with { DoneAt = now.AddMinutes(8) };
+        Check(CookingGuide.Choose(tasks, now.AddMinutes(8), null, 2).CurrentTaskOrder == 2, "Người 1 xong thì người 2 được làm.");
+        // Nước đã sôi lâu nhưng người 1 chưa sơ chế xong rau: không được giao việc chần rau
+        List<GuideTask> boiling = [new(1, "rau", 1, false, now, 30, 0, 60, null, null, null, 1), new(2, "rau", 2, true, now, 1, 2, 1, 3, 1, now.AddMinutes(1), 2),
+            new(3, "rau", 3, false, now.AddMinutes(30), 1, 0, 0, 3, 1, null, 2), new(4, "canh", 1, false, now, 10, 0, 60, null, null, null, 2)];
+        Check(CookingGuide.Choose(boiling, now.AddMinutes(5), null, 2).CurrentTaskOrder == 4, "Bước trước của nồi chưa xong thì làm việc khác.");
+        Console.WriteLine("PASS: hai người nấu: bước trước chưa xong thì người kia phải đợi");
     }
 
     private static void Expect(string name, List<PlanStep>? plan, int burners, int rest, bool oneByOne = false)
@@ -71,6 +117,7 @@ internal static class SchedulerChecks
             slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
             if (plan is null) none++; else { found++; Validate(plan, burners, 0, false); }
             Validate(CookingScheduler.OneByOne(dishes, burners, random.Next(2) == 0), burners, 0, true);
+            if (CookingScheduler.Together(dishes, burners, false, 1, 2) is { } pair) Validate(pair, burners, 1, false, 2);
         }
         Check(found > 50, $"Chỉ xếp được {found}/150 mâm ngẫu nhiên.");
         Console.WriteLine($"PASS: 150 mâm ngẫu nhiên: {found} có lịch đúng luật, {none} không xếp được, lâu nhất {slowest} ms");
@@ -108,31 +155,37 @@ internal static class SchedulerChecks
         Console.WriteLine("PASS: cổng an toàn chọn nồi sắp cháy, báo quá hạn, báo tắt bếp khi bận");
     }
 
-    private static void SlowCook()
+    private static void SlowCook(int cooks)
     {
         var random = new Random(7);
         int meals = 500, late = 0;
         double worst = 0;
         var lateSteps = new SortedDictionary<string, int>();
-        var plan = CookingScheduler.Together([Dish("canh", Soup, false), Dish("rau", Greens, false)], 2, false, 0)!;
+        var plan = CookingScheduler.Together([Dish("canh", Soup, false), Dish("rau", Greens, false)], 2, false, 0, cooks)!;
         var hold = Dish("canh", Soup, false).Concat(Dish("rau", Greens, false)).ToDictionary(s => (s.RecipeId, s.StepOrder));
         for (var n = 0; n < meals; n++)
         {
             var start = DateTimeOffset.UnixEpoch;
-            var now = start;
+            var free = new DateTimeOffset[cooks];   // mỗi người rảnh lúc nào
+            Array.Fill(free, start);
             double delay = 0, mealWorst = 0;
             var done = new Dictionary<int, DateTimeOffset>();
             var guard = 0;
             while (done.Count < plan.Count)
             {
                 Check(++guard < 2000, "Hướng dẫn bị kẹt, không nấu xong được.");
+                var who = Array.IndexOf(free, free.Min());
+                var now = free[who];
+                // Việc người kia đang làm dở thì coi như chưa xong
                 var tasks = plan.Select((s, i) => new GuideTask(i + 1, s.RecipeId, s.StepOrder, hold[(s.RecipeId, s.StepOrder)].CanOverlapPrevious,
-                    start.AddMinutes(s.Start + delay), s.Active, s.Wait, s.Hold, s.Heat, s.Burner, done.TryGetValue(i + 1, out var at) ? at : null)).ToList();
-                var guide = CookingGuide.Choose(tasks, now, null);
+                    start.AddMinutes(s.Start + delay), s.Active, s.Wait, s.Hold, s.Heat, s.Burner,
+                    done.TryGetValue(i + 1, out var at) && at <= now ? at : null, s.Cook)).ToList();
+                var guide = CookingGuide.Choose(tasks, now, null, who + 1);
                 if (guide.CurrentTaskOrder is not { } order)
                 {
-                    Check(guide.NextAt > now, "Bảo chờ nhưng không có giờ làm tiếp.");
-                    now = guide.NextAt!.Value;
+                    Check(guide.NextAt > now || cooks == 2, "Bảo chờ nhưng không có giờ làm tiếp.");
+                    var other = cooks == 2 && free[1 - who] > now && free[1 - who] < DateTimeOffset.MaxValue ? free[1 - who] : now.AddMinutes(1);
+                    free[who] = guide.NextTaskOrder is null ? DateTimeOffset.MaxValue : guide.NextAt is { } at2 && (cooks == 1 || at2 < other) ? at2 : other;
                     continue;
                 }
                 var task = tasks[order - 1];
@@ -143,33 +196,38 @@ internal static class SchedulerChecks
                     lateSteps[key] = lateSteps.GetValueOrDefault(key) + 1;
                 }
                 if (pot is not null) mealWorst = Math.Max(mealWorst, (now - pot.DeadlineAt).TotalMinutes);
-                now = now.AddMinutes(task.Active * (1 + random.NextDouble() * 0.5));
+                now = free[who] = now.AddMinutes(task.Active * (1 + random.NextDouble() * 0.5));
                 done[order] = now;
                 delay += Math.Max(0, Math.Ceiling((now - task.PlannedStart.AddMinutes(task.Active)).TotalMinutes));
             }
             if (mealWorst > 1) late++;
             worst = Math.Max(worst, mealWorst);
         }
-        Console.WriteLine($"INFO: {meals} lần nấu chậm tới 50%: {late} lần có nồi quá hạn hơn 1 phút, trễ nhất {worst:0.0} phút {string.Join(", ", lateSteps)}");
+        Console.WriteLine($"INFO: {cooks} người, {meals} lần nấu chậm tới 50%: {late} lần có nồi quá hạn hơn 1 phút, trễ nhất {worst:0.0} phút {string.Join(", ", lateSteps)}");
         Check(late <= meals / 20, "Quá nhiều lần có nồi quá hạn.");
     }
 
-    private static List<PlanStep> Dish(string id, (int Fast, int Slow, int Wait, int? Heat, int Hold, bool Overlap)[] steps, bool slow) =>
-        steps.Select((s, i) => new PlanStep
+    // percent: nhiều người ăn thì các bước trong scaled lâu hơn bấy nhiêu phần trăm
+    private static List<PlanStep> Dish(string id, (int Fast, int Slow, int Wait, int? Heat, int Hold, bool Overlap)[] steps, bool slow, int percent = 100, int[]? scaled = null)
+    {
+        int Scale(int i, int minutes) => scaled?.Contains(i + 1) == true ? (int)Math.Ceiling(minutes * percent / 100.0) : minutes;
+        return steps.Select((s, i) => new PlanStep
         {
-            RecipeId = id, StepOrder = i + 1, Active = slow ? s.Slow : s.Fast, Wait = s.Wait, Heat = s.Heat, Hold = s.Hold,
+            RecipeId = id, StepOrder = i + 1, Active = Scale(i, slow ? s.Slow : s.Fast), Wait = Scale(i, s.Wait), Heat = s.Heat, Hold = s.Hold,
             CanOverlapPrevious = s.Overlap
         }).ToList();
+    }
 
     private static int Length(List<PlanStep> plan) => plan.Max(s => s.End);
 
     // Báo lỗi nếu lịch vi phạm một trong 3 luật
-    private static void Validate(List<PlanStep> plan, int burners, int rest, bool oneByOne)
+    private static void Validate(List<PlanStep> plan, int burners, int rest, bool oneByOne, int cooks = 1)
     {
         Check(plan.Min(s => s.Start) == 0, "Lịch phải bắt đầu từ phút 0.");
         for (var minute = 0; minute < Length(plan); minute++)
         {
-            Check(plan.Count(s => s.Start <= minute && minute < s.HandsEnd) <= 1, $"Phút {minute}: tay phải làm hai việc.");
+            var hands = plan.Where(s => s.Start <= minute && minute < s.HandsEnd).Select(s => s.Cook).ToList();
+            Check(hands.Distinct().Count() == hands.Count && hands.All(h => h >= 1 && h <= cooks), $"Phút {minute}: một người phải làm hai việc.");
             var on = plan.Where(s => s.UsesBurner && s.Start <= minute && minute < s.End).ToList();
             Check(on.Count <= burners, $"Phút {minute}: dùng quá số bếp.");
             Check(on.Select(s => s.Burner).Distinct().Count() == on.Count, $"Phút {minute}: hai nồi chung một bếp.");
@@ -193,7 +251,7 @@ internal static class SchedulerChecks
         }
         if (rest > 0)
         {
-            var sorted = plan.OrderBy(s => s.Start).ToList();
+            foreach (var sorted in plan.GroupBy(s => s.Cook).Select(g => g.OrderBy(s => s.Start).ToList()))
             for (var i = 1; i < sorted.Count; i++)
                 if (sorted[i].RecipeId != sorted[i - 1].RecipeId) Check(sorted[i].Start - sorted[i - 1].HandsEnd >= rest, "Không đủ phút nghỉ khi đổi món.");
         }
