@@ -40,10 +40,9 @@ UNION ALL
 SELECT N'8. Thời gian sai: tay nhanh dưới 1 phút, tay chậm ít hơn tay nhanh, hoặc số âm', COUNT(*)
 FROM RecipeSteps WHERE ActiveFast < 1 OR ActiveSlow < ActiveFast OR WaitMinutes < 0 OR HoldMinutes < 0
 UNION ALL
-SELECT N'9. Món có thời gian nhưng không kết thúc bằng bước tắt bếp', COUNT(*)
-FROM RecipeSteps s WHERE s.RecipeId NOT LIKE N'user[_]%' AND s.ActiveFast IS NOT NULL AND ISNULL(s.HeatLevel, -1) <> 0
-  AND EXISTS (SELECT 1 FROM RecipeSteps b WHERE b.RecipeId = s.RecipeId AND b.HeatLevel > 0)
-  AND s.StepOrder = (SELECT MAX(StepOrder) FROM RecipeSteps m WHERE m.RecipeId = s.RecipeId)
+SELECT N'9. Bước đang bật lửa mà bước sau không có lệnh tắt bếp hay nấu tiếp', COUNT(*)
+FROM RecipeSteps s WHERE s.RecipeId NOT LIKE N'user[_]%' AND s.HeatLevel > 0
+  AND NOT EXISTS (SELECT 1 FROM RecipeSteps n WHERE n.RecipeId = s.RecipeId AND n.StepOrder = s.StepOrder + 1 AND n.HeatLevel IS NOT NULL)
 UNION ALL
 SELECT N'10. Món không có thành phần chính nào', COUNT(*)
 FROM Recipes r WHERE EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = r.RecipeId)
