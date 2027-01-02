@@ -21,9 +21,10 @@ Mở app: gọi `GET /api/cooking-sessions/current`. Có thì vào thẳng màn 
 
 | API | Việc |
 |---|---|
-| `GET /api/heat-levels` | 4 mức lửa: `level`, `name`, `waterSign`, `imageAsset` |
+| `GET /api/heat-levels` | 4 mức lửa: `level`, `name`, `flameSign` (nhìn ngọn lửa), `waterSign` (nhìn nước), `useFor`, `imageAsset` |
 | `GET /api/cooking-modes` | Chỉ số nấu nhanh, nấu chậm trong database |
-| `GET /api/techniques` | Từ điển kỹ thuật: `techniqueId`, `name`, `group`, `size`, `description`, `imageAsset` |
+| `GET /api/techniques` | Từ điển kỹ thuật: `techniqueId`, `name`, `group`, `size`, `easySize` (so với đốt ngón tay, móng tay...), `description`, `imageAsset` |
+| `GET /api/measures` | Đơn vị dễ hiểu: muỗng, vá, chén, nhúm, tép... kèm hình |
 | `GET /api/recipes` | Như cũ, thêm `hasTiming`. **Chỉ cho chọn nấu theo lịch khi `hasTiming = true`** |
 | `GET /api/recipes/{id}` | Như cũ. Mỗi bước thêm thời gian, `heat`, `doneSign`, `techniques` (đúng thứ tự làm), `ingredients` (lượng dùng) |
 | 🔒 `POST /api/recipes/check-many` | So tủ cho cả mâm |
@@ -83,7 +84,8 @@ Trả `tasks[]` đã xếp thứ tự. Một việc:
 
 `burner`, `heat`, `size`, `imageAsset`, `doneSign`, `startAt`, `doneAt` có thể null. `startAt` chỉ có sau khi bật bếp.
 
-- `techniques[].size` là cỡ cắt của đúng `ingredientName`, ví dụ cá dày 3 cm.
+- `techniques[].size` là cỡ cắt của đúng `ingredientName`, ví dụ cá dày 3 cm. `easySize` nói cùng cỡ đó bằng vật quen thuộc: "2 ngón tay khép lại". Nên hiện cả hai.
+- `techniques[].imageAsset` null khi món có cỡ riêng mà chưa có hình riêng. Lúc đó chỉ hiện chữ.
 - `ingredients[]` là lượng dùng trong bước, đã nhân theo số người và đổi theo đồ thay thế.
 - `canSkip = true`: bước chỉ dùng nguyên liệu đã bỏ, cho bấm "Xong" để qua.
 

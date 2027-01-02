@@ -1,8 +1,8 @@
 # Test case các chức năng của khách
 
-File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 12:28.
+File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 14:50.
 
-**Đạt 64/64 ca.**
+**Đạt 75/75 ca.**
 
 Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://localhost:5080`
 
@@ -45,7 +45,7 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | MA10 | Thích món có sẵn, người khác có bị đánh dấu theo không | Chỉ mình thấy dấu thích | Mình: True, người khác: False, sau khi bỏ: False | Đạt |
 | MA11 | Thích món không tồn tại | HTTP 404, recipe_not_found | HTTP 404, recipe_not_found | Đạt |
 | MA12 | Xóa món đã từng nấu | HTTP 204, mất khỏi danh sách và yêu thích, lịch sử vẫn còn tên | HTTP 204, đã ẩn: True, lịch sử: Trứng xào cà chua | Đạt |
-| GY01 | Gợi ý khi tủ trống | Không món nào nấu được | 13 món, nấu được 0 | Đạt |
+| GY01 | Gợi ý khi tủ trống | Không món nào nấu được | 14 món, nấu được 0 | Đạt |
 | GY02 | Tủ đủ đồ xào rau muống | Rau muống đứng đầu, đủ 100% | Rau muống xào tỏi, 100% | Đạt |
 | GY03 | Thiếu dầu hào (thành phần phụ) | Vẫn báo nấu được, ghi rõ thiếu dầu hào | Nấu được: True, thiếu Dầu hào | Đạt |
 | GY04 | Cùng cái tủ đó nhưng nấu cho 6 người | Không đủ, thiếu 500 g rau muống | Thiếu 500 g | Đạt |
@@ -63,6 +63,17 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | BO09 | Đang soạn đồ thì bỏ thành phần chính rồi lấy lại | HTTP 200, có lời nhắc rồi hết nhắc | HTTP 200, lời nhắc 1 rồi 0 | Đạt |
 | BO10 | Nhà hết me, thay bằng chanh, nấu cho 8 người | Bước 5 ghi Chanh 4 quả | Chanh 4 quả | Đạt |
 | BO11 | Bấm "đã nấu" nhanh, bỏ ớt | HTTP 200, trừ cá 600 g | HTTP 200, trừ 600 g | Đạt |
+| DV01 | Canh chua ghi gia vị bằng muỗng | Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép | Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép | Đạt |
+| DV02 | Bước nêm canh chua, cho trước 2 phần | Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê | Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê | Đạt |
+| DV03 | Mọi lượng trong 11 món đổi sang muỗng, vá lệch bao nhiêu | Không quá 25%, lệch quá 5% phải ghi "khoảng" | 73 dòng, lệch nhiều nhất 17% | Đạt |
+| DV04 | Khách thêm món, nhập 2 muỗng canh nước mắm | Database lưu 30 ml, trả lại đúng 2 muỗng canh | 30 ml, 2 muỗng canh | Đạt |
+| DV05 | Nhập 4 muỗng canh thì giữ đúng chữ người nhập, không đổi thành 1 vá | 4 muỗng canh | 4 muỗng canh | Đạt |
+| DV06 | Nhập thẳng 60 ml, không chọn đơn vị | Lưu 60 ml, hiện 1 vá | 60 ml, 1 vá | Đạt |
+| DV07 | Món 3 muỗng canh mắm, bước này dùng 1 muỗng canh | Bước hiện 1 muỗng canh | 1 muỗng canh | Đạt |
+| DV08 | Nhập sai: đong thịt bằng muỗng, đơn vị lạ, bước dùng nhiều hơn món, ghi cả % lẫn số lượng, số muỗng âm | Tất cả HTTP 400 | 400, 400, 400, 400, 400 | Đạt |
+| DV09 | Nấu canh chua cho 8 người | Nước mắm 1½ vá (90 ml) ở phần soạn đồ và bước nêm 1 vá | Soạn 1½ vá, nêm 1 vá | Đạt |
+| DV10 | Mọi hình lửa, kỹ thuật, đơn vị tải được từ backend | Tất cả HTTP 200 | 30 hình | Đạt |
+| DV11 | Cá cắt khúc 3 cm có dùng nhầm hình 4–5 cm không | Hình riêng cat_khuc_ca, so với 2 ngón tay khép lại | dày 3 cm, 2 ngón tay khép lại, images/techniques/cat_khuc_ca.png | Đạt |
 | TG01 | Làm cá cho 2, 4, 8 người, chế độ fast (10% mỗi người) | 7, 8, 12 phút | 7, 8, 12 phút | Đạt |
 | TG02 | Làm cá cho 2, 4, 8 người, chế độ slow (15% mỗi người) | 9, 12, 20 phút | 9, 12, 20 phút | Đạt |
 | TG03 | Phi tỏi cho 2 người và 8 người | Cùng 2 phút, vì bước này không phụ thuộc số người | 2 và 2 phút | Đạt |

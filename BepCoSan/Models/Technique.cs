@@ -20,6 +20,9 @@ public class Technique
     [MaxLength(50)]
     public string? Size { get; set; }   // kích thước chuẩn, ví dụ "dày 3 mm"
 
+    [MaxLength(100)]
+    public string? EasySize { get; set; }   // so với vật quen thuộc, ví dụ "2 đốt ngón tay"
+
     [Required]
     [MaxLength(500)]
     public string Description { get; set; } = string.Empty;

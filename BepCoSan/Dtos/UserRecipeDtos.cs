@@ -35,6 +35,9 @@ public sealed record SaveIngredientRequest
     [Required, StringLength(64)]
     public string IngredientId { get; init; } = string.Empty;
     public decimal Quantity { get; init; }
+
+    [StringLength(32)]
+    public string? MeasureId { get; init; }   // có thì Quantity là số muỗng, vá...; trống thì là g, ml, quả
     public bool IsOptional { get; init; }   // true = thành phần phụ
 }
 
@@ -82,13 +85,22 @@ public sealed record SaveStepTechniqueRequest
 
     [StringLength(50)]
     public string? Size { get; init; }
+
+    [StringLength(100)]
+    public string? EasySize { get; init; }   // ví dụ "2 đốt ngón tay"
 }
 
+// Ghi lượng của bước theo phần trăm, hoặc theo số lượng. Trống cả hai = dùng hết
 public sealed record SaveStepIngredientRequest
 {
     [Required, StringLength(64)]
     public string IngredientId { get; init; } = string.Empty;
 
     [Range(1, 100)]
-    public int Percent { get; init; } = 100;
+    public int? Percent { get; init; }
+
+    public decimal? Quantity { get; init; }
+
+    [StringLength(32)]
+    public string? MeasureId { get; init; }
 }

@@ -11,11 +11,11 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
     // Thêm món. Trả: mã món mới
     public async Task<string> CreateAsync(Guid userId, SaveRecipeRequest request, CancellationToken cancellationToken)
     {
-        await ValidateAsync(request, cancellationToken);
+        var measures = await ValidateAsync(request, cancellationToken);
         var recipe = new Recipe { RecipeId = "user_" + Guid.NewGuid().ToString("N"), OwnerId = userId };
         Fill(recipe, request);
         db.Recipes.Add(recipe);
-        AddDetails(recipe.RecipeId, request);
+        AddDetails(recipe.RecipeId, request, measures);
         await db.SaveChangesAsync(cancellationToken);
         return recipe.RecipeId;
     }
@@ -23,7 +23,7 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
     // Sửa món: thay toàn bộ nguyên liệu và bước nấu
     public async Task UpdateAsync(Guid userId, string recipeId, SaveRecipeRequest request, CancellationToken cancellationToken)
     {
-        await ValidateAsync(request, cancellationToken);
+        var measures = await ValidateAsync(request, cancellationToken);
         await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
         var recipe = await FindOwnAsync(userId, recipeId, cancellationToken);
         var id = recipe.RecipeId;
@@ -34,7 +34,7 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
         await db.RecipeIngredients.Where(i => i.RecipeId == id).ExecuteDeleteAsync(cancellationToken);
 
         Fill(recipe, request);
-        AddDetails(id, request);
+        AddDetails(id, request, measures);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -73,17 +73,47 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
         recipe.Description = request.Description?.Trim();
     }
 
-    private void AddDetails(string id, SaveRecipeRequest request)
+    private void AddDetails(string id, SaveRecipeRequest request, ILookup<string, IngredientMeasure> measures)
     {
+        // Người dùng nhập muỗng, vá thì đổi sang g, ml để còn so với tủ lạnh
+        var totals = request.Ingredients.ToDictionary(i => i.IngredientId.Trim(),
+            i => ToBase(i.IngredientId, i.Quantity, i.MeasureId, measures), StringComparer.OrdinalIgnoreCase);
         db.RecipeIngredients.AddRange(request.Ingredients.Select(i => new RecipeIngredient
         {
-            RecipeId = id, IngredientId = i.IngredientId.Trim(), Quantity = i.Quantity, IsOptional = i.IsOptional
+            RecipeId = id, IngredientId = i.IngredientId.Trim(), Quantity = totals[i.IngredientId.Trim()], IsOptional = i.IsOptional,
+            MeasureId = FindMeasure(i.IngredientId, i.MeasureId, measures)?.MeasureId
         }));
-        db.RecipeSteps.AddRange(request.Steps.Select((s, index) => ToStep(id, index + 1, s)));
+        db.RecipeSteps.AddRange(request.Steps.Select((s, index) => ToStep(id, index + 1, s, i => PercentOf(i, totals, measures))));
+    }
+
+    private static IngredientMeasure? FindMeasure(string ingredientId, string? measureId, ILookup<string, IngredientMeasure> measures)
+    {
+        if (string.IsNullOrWhiteSpace(measureId)) return null;
+        return measures[ingredientId.Trim()].FirstOrDefault(m => string.Equals(m.MeasureId, measureId.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw Invalid($"Nguyên liệu {ingredientId.Trim()} không đong được bằng đơn vị {measureId.Trim()}.");
+    }
+
+    // Trả lượng theo đơn vị gốc (g, ml, quả)
+    private static decimal ToBase(string ingredientId, decimal quantity, string? measureId, ILookup<string, IngredientMeasure> measures)
+    {
+        var measure = FindMeasure(ingredientId, measureId, measures);
+        var result = measure is null ? quantity : KitchenMeasure.ToBase(quantity, measure);
+        QuantityRules.RequirePositive(result);
+        return result;
+    }
+
+    // Bước này dùng bao nhiêu phần trăm tổng lượng của món
+    private static int PercentOf(SaveStepIngredientRequest item, Dictionary<string, decimal> totals, ILookup<string, IngredientMeasure> measures)
+    {
+        if (item.Quantity is null) return item.Percent ?? 100;
+        var total = totals[item.IngredientId.Trim()];
+        var used = ToBase(item.IngredientId, item.Quantity.Value, item.MeasureId, measures);
+        if (used > total) throw Invalid("Lượng dùng trong một bước nhiều hơn lượng của cả món.");
+        return Math.Max(1, (int)Math.Round(used * 100 / total, MidpointRounding.AwayFromZero));
     }
 
     // Có ActiveFast thì điền nốt số còn trống: chậm = gấp rưỡi nhanh, chờ 0, trên bếp để được 5 phút, không thì 60 phút
-    private static RecipeStep ToStep(string id, int order, SaveStepRequest s)
+    private static RecipeStep ToStep(string id, int order, SaveStepRequest s, Func<SaveStepIngredientRequest, int> percentOf)
     {
         var timed = s.ActiveFast is not null;
         return new RecipeStep
@@ -96,20 +126,20 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
             CanOverlapPrevious = order > 1 && s.CanOverlapPrevious, ScalesWithServings = s.ScalesWithServings,
             Techniques = (s.Techniques ?? []).Select((t, i) => new RecipeStepTechnique
             {
-                SortOrder = i + 1, TechniqueId = t.TechniqueId.Trim(), IngredientId = t.IngredientId?.Trim(), Size = t.Size?.Trim()
+                SortOrder = i + 1, TechniqueId = t.TechniqueId.Trim(), IngredientId = t.IngredientId?.Trim(), Size = t.Size?.Trim(), EasySize = t.EasySize?.Trim()
             }).ToList(),
             Ingredients = (s.Ingredients ?? []).Select(i => new RecipeStepIngredient
             {
-                IngredientId = i.IngredientId.Trim(), Percent = i.Percent
+                IngredientId = i.IngredientId.Trim(), Percent = percentOf(i)
             }).ToList()
         };
     }
 
-    // Kiểm tra dữ liệu khách nhập, sai thì báo lỗi 400 kèm lý do
-    private async Task ValidateAsync(SaveRecipeRequest request, CancellationToken cancellationToken)
-    {
-        static InventoryException Invalid(string message) => new(400, "recipe_invalid", message);
+    private static InventoryException Invalid(string message) => new(400, "recipe_invalid", message);
 
+    // Kiểm tra dữ liệu khách nhập, sai thì báo lỗi 400 kèm lý do. Trả: bảng quy đổi muỗng, vá của các nguyên liệu
+    private async Task<ILookup<string, IngredientMeasure>> ValidateAsync(SaveRecipeRequest request, CancellationToken cancellationToken)
+    {
         if (request.Ingredients.Any(i => i is null) ||
             request.Steps.Any(s => s is null || s.Techniques?.Any(t => t is null) == true || s.Ingredients?.Any(i => i is null) == true))
             throw Invalid("Danh sách có phần tử rỗng.");
@@ -133,5 +163,8 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
             throw Invalid("Trong một bước, mỗi nguyên liệu chỉ ghi một lần.");
         if (request.Steps.Any(s => s.ActiveSlow < s.ActiveFast))
             throw Invalid("Thời gian nấu chậm không được ít hơn nấu nhanh.");
+        if (stepIngredients.Any(i => i.Quantity is not null ? i.Percent is not null : i.MeasureId is not null))
+            throw Invalid("Lượng của bước chỉ ghi một kiểu: phần trăm, hoặc số lượng kèm đơn vị.");
+        return await KitchenMeasure.LoadAsync(db, ids, cancellationToken);
     }
 }

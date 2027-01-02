@@ -18,6 +18,9 @@ public class RecipeIngredient
 
     public bool IsOptional { get; set; }   // false = thành phần chính, true = thành phần phụ, bỏ được
 
+    [MaxLength(32)]
+    public string? MeasureId { get; set; }   // người nhập chọn muỗng hay vá, null = ghi bằng g, ml, quả
+
     [ForeignKey(nameof(RecipeId))]
     public Recipe Recipe { get; set; } = null!;
 

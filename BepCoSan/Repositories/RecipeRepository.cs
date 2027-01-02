@@ -49,7 +49,10 @@ public class RecipeRepository : IRecipeRepository
                 ri.Ingredient.Name,
                 ri.Quantity,
                 ri.Ingredient.Unit,
-                ri.IsOptional))
+                ri.IsOptional,
+                ri.MeasureId,
+                null,
+                null))
             .ToListAsync();
 
         var steps = await _db.RecipeSteps
@@ -63,17 +66,36 @@ public class RecipeRepository : IRecipeRepository
                 s.ActiveSlow,
                 s.WaitMinutes,
                 s.HoldMinutes,
-                s.Heat == null ? null : new HeatLevelDto(s.Heat.Level, s.Heat.Name, s.Heat.WaterSign, s.Heat.ImageAsset),
+                s.Heat == null ? null : new HeatLevelDto(s.Heat.Level, s.Heat.Name, s.Heat.WaterSign, s.Heat.FlameSign, s.Heat.UseFor, s.Heat.ImageAsset),
                 s.DoneSign,
                 s.CanOverlapPrevious,
                 s.ScalesWithServings,
                 s.Techniques.OrderBy(t => t.SortOrder)
                     .Select(t => new StepTechniqueDto(t.TechniqueId, t.Technique.Name, t.Technique.Group, t.Size ?? t.Technique.Size,
-                        t.Technique.Description, t.Technique.ImageAsset, t.IngredientId, t.Ingredient!.Name)).ToList(),
+                        t.EasySize ?? (t.Size == null ? t.Technique.EasySize : null), t.Technique.Description,
+                        // Cỡ cắt riêng mà chưa có hình riêng thì không trả hình chuẩn, vì số đo trong hình sẽ sai
+                        t.ImageAsset ?? (t.Size == null || t.Size == t.Technique.Size ? t.Technique.ImageAsset : null), t.IngredientId, t.Ingredient!.Name)).ToList(),
                 s.Ingredients.OrderBy(i => i.RecipeIngredient.Ingredient.Name)
                     .Select(i => new StepIngredientDto(i.IngredientId, i.RecipeIngredient.Ingredient.Name, i.RecipeIngredient.Ingredient.Unit,
-                        MealService.Part(i.RecipeIngredient.Quantity, i.Percent), i.Percent, false)).ToList()))
+                        MealService.Part(i.RecipeIngredient.Quantity, i.Percent), i.Percent, false, null)).ToList()))
             .ToListAsync();
+
+        // Viết thêm lượng dễ hiểu: muỗng, vá, tép...
+        var measures = await KitchenMeasure.LoadAsync(_db, ingredients.Select(i => i.IngredientId));
+        var chosen = ingredients.ToDictionary(i => i.IngredientId, i => i.MeasureId, StringComparer.OrdinalIgnoreCase);
+        ingredients = ingredients.Select(i => i with
+        {
+            MeasureQuantity = i.MeasureId is null ? null
+                : Math.Round(i.Quantity / measures[i.IngredientId].Single(m => m.MeasureId == i.MeasureId).BaseQuantity, 2),
+            EasyAmount = KitchenMeasure.Describe(i.Quantity, i.Unit, measures[i.IngredientId], i.MeasureId)
+        }).ToList();
+        steps = steps.Select(s => s with
+        {
+            Ingredients = s.Ingredients.Select(i => i with
+            {
+                EasyAmount = KitchenMeasure.Describe(i.Quantity, i.Unit, measures[i.IngredientId], chosen[i.IngredientId])
+            }).ToList()
+        }).ToList();
 
         return new RecipeDetailDto(
             recipe.RecipeId,

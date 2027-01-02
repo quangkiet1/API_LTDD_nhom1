@@ -283,9 +283,15 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         var session = await LoadAsync(userId, sessionId, cancellationToken);
         var now = clock.GetUtcNow();
         var names = session.Recipes.ToDictionary(r => r.RecipeId, r => r.Recipe.Name);
-        var optional = (await db.RecipeIngredients.AsNoTracking().Where(r => names.Keys.Contains(r.RecipeId) && r.IsOptional)
-            .Select(r => new { r.RecipeId, r.IngredientId }).ToListAsync(cancellationToken))
-            .Select(r => (r.RecipeId, r.IngredientId)).ToHashSet();
+        var details = await db.RecipeIngredients.AsNoTracking().Where(r => names.Keys.Contains(r.RecipeId))
+            .Select(r => new { r.RecipeId, r.IngredientId, r.IsOptional, r.MeasureId }).ToListAsync(cancellationToken);
+        var optional = details.Where(r => r.IsOptional).Select(r => (r.RecipeId, r.IngredientId)).ToHashSet();
+        var measures = await KitchenMeasure.LoadAsync(db, session.Ingredients.Select(i => i.UsedIngredientId), cancellationToken);
+
+        // Viết lượng dễ hiểu. Đã thay nguyên liệu khác thì không dùng đơn vị người nhập chọn nữa
+        EasyAmountDto Easy(CookingSessionIngredient i, decimal quantity) => KitchenMeasure.Describe(quantity, i.UsedIngredient.Unit,
+            measures[i.UsedIngredientId], Same(i.UsedIngredientId, i.IngredientId)
+                ? details.FirstOrDefault(d => d.RecipeId == i.RecipeId && Same(d.IngredientId, i.IngredientId))?.MeasureId : null);
 
         var open = session.Ingredients.Where(i => session.Recipes.Single(r => r.RecipeId == i.RecipeId).FinishedAt is null).ToList();
         var missing = await FindMissingAsync(userId, open, cancellationToken);
@@ -297,14 +303,15 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             session.Ingredients.OrderBy(i => i.RecipeId).ThenBy(i => i.UsedIngredient.Name)
                 .Select(i => new SessionIngredientDto(i.RecipeId, i.IngredientId, i.UsedIngredientId, i.UsedIngredient.Name, i.UsedIngredient.Unit,
                     i.Quantity, optional.Contains((i.RecipeId, i.IngredientId)), i.IsSkipped, i.IsPrepared,
-                    !open.Contains(i) || !missing.ContainsKey(i.UsedIngredientId))).ToList(),
+                    !open.Contains(i) || !missing.ContainsKey(i.UsedIngredientId), Easy(i, i.Quantity))).ToList(),
             session.Tasks.OrderBy(t => t.TaskOrder).Select(t => new SessionTaskDto(t.TaskOrder, t.RecipeId, names[t.RecipeId], t.StepOrder,
                 t.Step.Content, t.StartMinute, t.ActiveMinutes, t.WaitMinutes, t.Burner,
-                t.Step.Heat is { } h ? new HeatLevelDto(h.Level, h.Name, h.WaterSign, h.ImageAsset) : null, t.Step.DoneSign,
+                t.Step.Heat is { } h ? new HeatLevelDto(h.Level, h.Name, h.WaterSign, h.FlameSign, h.UseFor, h.ImageAsset) : null, t.Step.DoneSign,
                 t.Step.Techniques.Where(x => x.IngredientId is null || !IsSkipped(session, t.RecipeId, x.IngredientId)).OrderBy(x => x.SortOrder)
                     .Select(x => new StepTechniqueDto(x.TechniqueId, x.Technique.Name, x.Technique.Group, x.Size ?? x.Technique.Size,
-                        x.Technique.Description, x.Technique.ImageAsset, x.IngredientId, x.Ingredient?.Name)).ToList(),
-                StepIngredients(session, t), CanSkip(session, t),
+                        x.EasySize ?? (x.Size is null ? x.Technique.EasySize : null), x.Technique.Description,
+                        x.ImageAsset ?? (x.Size is null || x.Size == x.Technique.Size ? x.Technique.ImageAsset : null), x.IngredientId, x.Ingredient?.Name)).ToList(),
+                StepIngredients(session, t, Easy), CanSkip(session, t),
                 session.StartedAt?.AddMinutes(session.DelayMinutes + t.StartMinute), t.DoneAt)).ToList(),
             session.Ingredients.Where(i => i.IsSkipped && !optional.Contains((i.RecipeId, i.IngredientId)))
                 .Select(i => MealService.SkipWarning(i.Ingredient.Name, names[i.RecipeId])).ToList(),
@@ -312,11 +319,13 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
     }
 
     // Lượng từng nguyên liệu trong một việc, đã tính số người, thay thế và bỏ qua
-    private static List<StepIngredientDto> StepIngredients(CookingSession session, CookingTask task) => task.Step.Ingredients
+    private static List<StepIngredientDto> StepIngredients(CookingSession session, CookingTask task,
+        Func<CookingSessionIngredient, decimal, EasyAmountDto> easy) => task.Step.Ingredients
         .Select(i => (Part: i, Item: session.Ingredients.SingleOrDefault(x => x.RecipeId == task.RecipeId && Same(x.IngredientId, i.IngredientId))))
         .Where(x => x.Item is not null).OrderBy(x => x.Item!.UsedIngredient.Name)
         .Select(x => new StepIngredientDto(x.Item!.UsedIngredientId, x.Item.UsedIngredient.Name, x.Item.UsedIngredient.Unit,
-            MealService.Part(x.Item.Quantity, x.Part.Percent), x.Part.Percent, x.Item.IsSkipped)).ToList();
+            MealService.Part(x.Item.Quantity, x.Part.Percent), x.Part.Percent, x.Item.IsSkipped,
+            easy(x.Item, MealService.Part(x.Item.Quantity, x.Part.Percent)))).ToList();
 
     private static bool IsSkipped(CookingSession session, string recipeId, string ingredientId) =>
         session.Ingredients.Any(i => i.RecipeId == recipeId && Same(i.IngredientId, ingredientId) && i.IsSkipped);

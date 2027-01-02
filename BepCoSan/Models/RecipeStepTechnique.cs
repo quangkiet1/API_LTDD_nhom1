@@ -24,6 +24,12 @@ public class RecipeStepTechnique
     [MaxLength(50)]
     public string? Size { get; set; }   // cỡ cắt riêng, null = theo cỡ chuẩn của kỹ thuật
 
+    [MaxLength(100)]
+    public string? EasySize { get; set; }
+
+    [MaxLength(100)]
+    public string? ImageAsset { get; set; }   // hình riêng cho cỡ cắt riêng
+
     [ForeignKey($"{nameof(RecipeId)},{nameof(StepOrder)}")]
     public RecipeStep Step { get; set; } = null!;
 

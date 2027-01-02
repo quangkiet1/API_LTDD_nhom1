@@ -97,6 +97,7 @@ internal sealed partial class ApiChecks
         await RecipeCasesAsync(a, b);
         await SuggestionCasesAsync(await RegisterAsync());
         await SkipCasesAsync(await RegisterAsync());
+        await MeasureCasesAsync(a);
         await TimeCasesAsync(await RegisterAsync());
         await HistoryCasesAsync(await RegisterAsync());
         WriteReport();
@@ -473,6 +474,115 @@ internal sealed partial class ApiChecks
             var used = before - await StockAsync(u, "ca_loc");
             return (r.Status == 200 && used == 600, $"HTTP {r.Status}, trừ {used:0} g");
         });
+    }
+
+    private async Task MeasureCasesAsync(Session u)
+    {
+        string? Easy(JsonElement item) => Text(item.GetProperty("easyAmount"), "text");
+        object Soup(object[] ingredients, object? stepIngredients = null) => new
+        {
+            name = "Nước chấm", category = "Nước chấm", cookTimeMinutes = 5, servings = 2, ingredients,
+            steps = new[] { new { content = "Khuấy đều.", activeFast = 2, ingredients = stepIngredients } }
+        };
+        object Fish(decimal quantity, string? measure) => new { ingredientId = "nuoc_mam", quantity, measureId = measure };
+        var canh = await GetAsync($"/api/recipes/{Canh}");
+
+        await CaseAsync("DV01", "Canh chua ghi gia vị bằng muỗng", "Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép", async () =>
+        {
+            await Task.CompletedTask;
+            string? Of(string id) => Easy(Find(canh.GetProperty("ingredients"), "ingredientId", id));
+            var text = $"Mắm {Of("nuoc_mam")}, đường {Of("duong")}, muối {Of("muoi")}, tỏi {Of("toi")}";
+            return (text == "Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép", text);
+        });
+        await CaseAsync("DV02", "Bước nêm canh chua, cho trước 2 phần", "Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê", async () =>
+        {
+            await Task.CompletedTask;
+            var list = Items(Items(canh, "steps")[8], "ingredients");
+            string? Of(string id) => Easy(list.Single(i => Text(i, "ingredientId") == id));
+            var text = $"Mắm {Of("nuoc_mam")}, đường {Of("duong")}";
+            return (text == "Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê", text);
+        });
+        await CaseAsync("DV03", "Mọi lượng trong 11 món đổi sang muỗng, vá lệch bao nhiêu", "Không quá 25%, lệch quá 5% phải ghi \"khoảng\"", async () =>
+        {
+            var bases = Items(await GetAsync("/api/ingredients")).SelectMany(i => Items(i, "measures")
+                .Select(m => (Key: (Text(i, "ingredientId"), Text(m, "measureId")), Value: Num(m, "baseQuantity")))).ToDictionary(x => x.Key, x => x.Value);
+            var (count, worst, bad) = (0, 0m, new List<string>());
+            foreach (var r in Items(await GetAsync("/api/recipes")).Where(r => !Text(r, "recipeId")!.StartsWith("chk")))
+            foreach (var i in Items(await GetAsync($"/api/recipes/{Text(r, "recipeId")}"), "ingredients"))
+            {
+                var parts = Items(i.GetProperty("easyAmount"), "parts");
+                if (parts.Count == 0) continue;
+                count++;
+                var error = Math.Abs(parts.Sum(p => Num(p, "quantity") * bases[(Text(i, "ingredientId"), Text(p, "measureId"))]) / Num(i, "quantity") - 1);
+                worst = Math.Max(worst, error);
+                if (error > 0.25m || error > 0.05m != Easy(i)!.StartsWith("khoảng")) bad.Add($"{Text(r, "recipeId")}/{Text(i, "ingredientId")}");
+            }
+            return (count > 50 && bad.Count == 0, bad.Count == 0 ? $"{count} dòng, lệch nhiều nhất {worst:P0}" : string.Join(", ", bad));
+        });
+        var id = "";
+        await CaseAsync("DV04", "Khách thêm món, nhập 2 muỗng canh nước mắm", "Database lưu 30 ml, trả lại đúng 2 muỗng canh", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Post, "/api/recipes", Soup([Fish(2, "muong_canh")]), u);
+            id = Text(r.Body, "recipeId")!;
+            var i = Items(r.Body, "ingredients")[0];
+            return (r.Status == 201 && Num(i, "quantity") == 30 && Text(i, "measureId") == "muong_canh" && Num(i, "measureQuantity") == 2 && Easy(i) == "2 muỗng canh",
+                $"{Num(i, "quantity"):0} {Text(i, "unit")}, {Easy(i)}");
+        });
+        await CaseAsync("DV05", "Nhập 4 muỗng canh thì giữ đúng chữ người nhập, không đổi thành 1 vá", "4 muỗng canh", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Put, $"/api/recipes/{id}", Soup([Fish(4, "muong_canh")]), u);
+            var text = Easy(Items(r.Body, "ingredients")[0]);
+            return (text == "4 muỗng canh", text ?? "");
+        });
+        await CaseAsync("DV06", "Nhập thẳng 60 ml, không chọn đơn vị", "Lưu 60 ml, hiện 1 vá", async () =>
+        {
+            var i = Items((await SendAsync(HttpMethod.Put, $"/api/recipes/{id}", Soup([Fish(60, null)]), u)).Body, "ingredients")[0];
+            return (Num(i, "quantity") == 60 && Easy(i) == "1 vá" && Text(i, "measureId") is null, $"{Num(i, "quantity"):0} ml, {Easy(i)}");
+        });
+        await CaseAsync("DV07", "Món 3 muỗng canh mắm, bước này dùng 1 muỗng canh", "Bước hiện 1 muỗng canh", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Put, $"/api/recipes/{id}", Soup([Fish(3, "muong_canh")], new[] { Fish(1, "muong_canh") }), u);
+            var text = Easy(Items(Items(r.Body, "steps")[0], "ingredients")[0]);
+            return (text == "1 muỗng canh", text ?? "");
+        });
+        await CaseAsync("DV08", "Nhập sai: đong thịt bằng muỗng, đơn vị lạ, bước dùng nhiều hơn món, ghi cả % lẫn số lượng, số muỗng âm", "Tất cả HTTP 400", async () =>
+        {
+            object[] bad =
+            [
+                Soup([new { ingredientId = "thit_bo", quantity = 2, measureId = "muong_canh" }]), Soup([Fish(1, "thung")]),
+                Soup([Fish(1, "muong_canh")], new[] { Fish(1, "va") }), Soup([Fish(1, "va")], new[] { new { ingredientId = "nuoc_mam", quantity = 1, measureId = "muong_canh", percent = 50 } }),
+                Soup([Fish(-1, "muong_canh")])
+            ];
+            var codes = new List<int>();
+            foreach (var body in bad) codes.Add((await SendAsync(HttpMethod.Post, "/api/recipes", body, u)).Status);
+            return (codes.All(c => c == 400), string.Join(", ", codes));
+        });
+        await CaseAsync("DV09", "Nấu canh chua cho 8 người", "Nước mắm 1½ vá (90 ml) ở phần soạn đồ và bước nêm 1 vá", async () =>
+        {
+            var s = (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Canh, 8), u)).Body;
+            await CancelAsync(u, s);
+            var all = Easy(Find(s.GetProperty("ingredients"), "ingredientId", "nuoc_mam"));
+            var step = Easy(Items(Items(s, "tasks").Single(t => t.GetProperty("stepOrder").GetInt32() == 9), "ingredients").Single(i => Text(i, "ingredientId") == "nuoc_mam"));
+            return (all == "1½ vá" && step == "1 vá", $"Soạn {all}, nêm {step}");
+        });
+        await CaseAsync("DV10", "Mọi hình lửa, kỹ thuật, đơn vị tải được từ backend", "Tất cả HTTP 200", async () =>
+        {
+            var paths = new List<string>();
+            foreach (var api in new[] { "heat-levels", "techniques", "measures" })
+                paths.AddRange(Items(await GetAsync("/api/" + api)).Select(x => Text(x, "imageAsset")).OfType<string>());
+            paths.AddRange(Items(canh, "steps").SelectMany(s => Items(s, "techniques")).Select(t => Text(t, "imageAsset")).OfType<string>());
+            paths = paths.Distinct().ToList();
+            var bad = new List<string>();
+            foreach (var path in paths) if (!(await _http.GetAsync("/" + path)).IsSuccessStatusCode) bad.Add(path);
+            return (paths.Count == 30 && bad.Count == 0, bad.Count == 0 ? $"{paths.Count} hình" : string.Join(", ", bad));
+        });
+        await CaseAsync("DV11", "Cá cắt khúc 3 cm có dùng nhầm hình 4–5 cm không", "Hình riêng cat_khuc_ca, so với 2 ngón tay khép lại", async () =>
+        {
+            await Task.CompletedTask;
+            var t = Items(Items(canh, "steps")[0], "techniques").Single(x => Text(x, "techniqueId") == "cat_khuc");
+            return (Text(t, "imageAsset") == "images/techniques/cat_khuc_ca.png" && Text(t, "easySize") == "2 ngón tay khép lại", $"{Text(t, "size")}, {Text(t, "easySize")}, {Text(t, "imageAsset")}");
+        });
+        await SendAsync(HttpMethod.Delete, $"/api/recipes/{id}", null, u);
     }
 
     private async Task TimeCasesAsync(Session u)

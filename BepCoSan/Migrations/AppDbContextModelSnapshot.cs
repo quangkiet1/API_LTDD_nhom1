@@ -289,6 +289,11 @@ namespace BepCoSan.Migrations
                     b.Property<int>("Level")
                         .HasColumnType("int");
 
+                    b.Property<string>("FlameSign")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("ImageAsset")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -297,6 +302,11 @@ namespace BepCoSan.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("UseFor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("WaterSign")
                         .IsRequired()
@@ -334,6 +344,27 @@ namespace BepCoSan.Migrations
                     b.ToTable("Ingredients");
                 });
 
+            modelBuilder.Entity("BepCoSan.Models.IngredientMeasure", b =>
+                {
+                    b.Property<string>("IngredientId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("MeasureId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<decimal>("BaseQuantity")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.HasKey("IngredientId", "MeasureId");
+
+                    b.HasIndex("MeasureId");
+
+                    b.ToTable("IngredientMeasures");
+                });
+
             modelBuilder.Entity("BepCoSan.Models.IngredientSubstitute", b =>
                 {
                     b.Property<string>("IngredientId")
@@ -357,6 +388,38 @@ namespace BepCoSan.Migrations
                     b.HasIndex("SubstituteId");
 
                     b.ToTable("IngredientSubstitutes");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.Measure", b =>
+                {
+                    b.Property<string>("MeasureId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ImageAsset")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("MaxCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("Step")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.HasKey("MeasureId");
+
+                    b.ToTable("Measures");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.Recipe", b =>
@@ -419,13 +482,17 @@ namespace BepCoSan.Migrations
                     b.Property<bool>("IsOptional")
                         .HasColumnType("bit");
 
+                    b.Property<string>("MeasureId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
                     b.HasKey("RecipeId", "IngredientId");
 
-                    b.HasIndex("IngredientId");
+                    b.HasIndex("IngredientId", "MeasureId");
 
                     b.ToTable("RecipeIngredients");
                 });
@@ -511,6 +578,14 @@ namespace BepCoSan.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
+                    b.Property<string>("EasySize")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ImageAsset")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("IngredientId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -588,6 +663,10 @@ namespace BepCoSan.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("EasySize")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("Group")
                         .IsRequired()
@@ -782,6 +861,25 @@ namespace BepCoSan.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("BepCoSan.Models.IngredientMeasure", b =>
+                {
+                    b.HasOne("BepCoSan.Models.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.Measure", "Measure")
+                        .WithMany()
+                        .HasForeignKey("MeasureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("Measure");
+                });
+
             modelBuilder.Entity("BepCoSan.Models.IngredientSubstitute", b =>
                 {
                     b.HasOne("BepCoSan.Models.Ingredient", "Ingredient")
@@ -824,6 +922,11 @@ namespace BepCoSan.Migrations
                         .HasForeignKey("RecipeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.IngredientMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("IngredientId", "MeasureId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Ingredient");
 

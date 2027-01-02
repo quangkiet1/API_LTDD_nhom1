@@ -18,6 +18,14 @@ public class HeatLevel
     [MaxLength(200)]
     public string WaterSign { get; set; } = string.Empty;   // nhìn nồi nước để nhận ra mức lửa
 
+    [Required]
+    [MaxLength(200)]
+    public string FlameSign { get; set; } = string.Empty;   // nhìn ngọn lửa để vặn bếp
+
+    [Required]
+    [MaxLength(200)]
+    public string UseFor { get; set; } = string.Empty;   // mức này dùng để nấu gì
+
     [MaxLength(100)]
     public string? ImageAsset { get; set; }
 }

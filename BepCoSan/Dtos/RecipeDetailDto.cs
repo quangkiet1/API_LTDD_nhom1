@@ -36,7 +36,10 @@ public record RecipeIngredientDto(
     string Name,
     decimal Quantity,
     string Unit,
-    bool IsOptional
+    bool IsOptional,
+    string? MeasureId,           // đơn vị người nhập đã chọn, null = g, ml, quả
+    decimal? MeasureQuantity,    // số lượng theo đơn vị đó
+    EasyAmountDto? EasyAmount
 );
 
 public record RecipeStepDto(
@@ -55,8 +58,9 @@ public record RecipeStepDto(
 );
 
 // Một kỹ thuật trong bước nấu. Size là cỡ cắt của đúng nguyên liệu này
-public record StepTechniqueDto(string TechniqueId, string Name, string Group, string? Size, string Description,
+public record StepTechniqueDto(string TechniqueId, string Name, string Group, string? Size, string? EasySize, string Description,
     string? ImageAsset, string? IngredientId, string? IngredientName);
 
 // Lượng nguyên liệu dùng trong bước nấu. Percent là phần trăm của tổng định lượng
-public record StepIngredientDto(string IngredientId, string Name, string Unit, decimal Quantity, int Percent, bool IsSkipped);
+public record StepIngredientDto(string IngredientId, string Name, string Unit, decimal Quantity, int Percent, bool IsSkipped,
+    EasyAmountDto? EasyAmount);

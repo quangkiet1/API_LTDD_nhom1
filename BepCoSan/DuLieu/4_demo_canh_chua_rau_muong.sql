@@ -13,15 +13,15 @@ INSERT INTO @Buoc VALUES
 (N'canh_chua_ca_loc', 1, N'Làm sạch cá, chà muối cho bớt tanh, rửa lại và cắt khúc.', 8, 12, 0, NULL, 60, N'Cá hết nhớt, nước rửa trong', 0),
 (N'canh_chua_ca_loc', 2, N'Cắt múi cà chua, thái lát thơm, cắt xéo đậu bắp, rửa giá đỗ. Cắt nhỏ ngò om, thái lát ớt, băm tỏi.', 10, 15, 0, NULL, 120, N'Mỗi thứ để riêng một chén, không còn gì phải cắt', 0),
 (N'canh_chua_ca_loc', 3, N'Đun nóng dầu ăn, cho tỏi vào phi thơm.', 2, 2, 0, 2, 0, N'Tỏi vàng nhạt và thơm', 0),
-(N'canh_chua_ca_loc', 4, N'Thêm khoảng 300 ml nước cho mỗi khẩu phần, vặn lửa lớn và đun sôi.', 1, 2, 8, 3, 10, N'Nước sôi cuộn', 0),
+(N'canh_chua_ca_loc', 4, N'Đổ nước vào nồi, mỗi người hơn 1 chén (300 ml), vặn lửa lớn và đun sôi.', 1, 2, 8, 3, 10, N'Nước sôi cuộn', 0),
 (N'canh_chua_ca_loc', 5, N'Hạ lửa nhỏ. Múc một chén nước sôi dầm me, lọc bỏ hạt rồi đổ nước me lại vào nồi.', 3, 5, 0, 1, 5, N'Me tan hết, nước me không còn hạt', 0),
 (N'canh_chua_ca_loc', 6, N'Vặn lửa vừa, thả cá vào nồi.', 1, 2, 3, 2, 2, N'Nước sôi lại, bọt đục nổi lên', 0),
 (N'canh_chua_ca_loc', 7, N'Hớt bọt cho nước trong, rồi nấu tiếp cho cá chín.', 1, 2, 7, 2, 3, N'Thịt cá trắng đục, dùng đũa tách ra dễ', 0),
 (N'canh_chua_ca_loc', 8, N'Cho thơm, cà chua và đậu bắp vào nấu.', 1, 2, 3, 2, 1, N'Đậu bắp xanh tươi, cà chua vừa mềm', 0),
-(N'canh_chua_ca_loc', 9, N'Cho trước 2/3 nước mắm và đường, khuấy đều rồi nếm. Nhạt thì thêm từng chút.', 2, 3, 0, 2, 2, N'Nếm thấy chua ngọt, vừa miệng', 0),
+(N'canh_chua_ca_loc', 9, N'Cho trước 2 phần nước mắm và đường, để lại 1 phần. Khuấy đều rồi nếm, nhạt thì thêm từng chút.', 2, 3, 0, 2, 2, N'Nếm thấy chua ngọt, vừa miệng', 0),
 (N'canh_chua_ca_loc', 10, N'Cho giá đỗ vào, tắt bếp, rắc ngò om và ớt lên trên.', 1, 2, 0, 0, 15, N'Giá còn giòn, ngò om còn xanh', 0),
 (N'rau_muong_xao_toi', 1, N'Nhặt rau muống, rửa sạch, cắt khúc. Đập dập và băm tỏi.', 8, 14, 0, NULL, 120, N'Không còn cọng già, lá úa; tỏi băm để sẵn trong chén', 0),
-(N'rau_muong_xao_toi', 2, N'Đun sôi khoảng 1,5 lít nước với muối.', 1, 1, 10, 3, 10, N'Nước sôi cuộn', 1),
+(N'rau_muong_xao_toi', 2, N'Đun sôi khoảng 6 chén nước (1,5 lít) với muối.', 1, 1, 10, 3, 10, N'Nước sôi cuộn', 1),
 (N'rau_muong_xao_toi', 3, N'Thả rau vào chần 30 giây rồi vớt ra.', 1, 1, 0, 3, 0, N'Rau chuyển xanh đậm, cọng còn cứng', 0),
 (N'rau_muong_xao_toi', 4, N'Tắt bếp. Ngâm rau vào nước lạnh rồi để ráo.', 1, 2, 0, 0, 60, N'Rau nguội, không còn nhỏ nước', 0),
 (N'rau_muong_xao_toi', 5, N'Đun nóng dầu ăn, phi một nửa tỏi.', 2, 2, 0, 2, 0, N'Tỏi vàng nhạt và thơm', 0),
@@ -58,6 +58,12 @@ INSERT INTO RecipeStepTechniques (RecipeId, StepOrder, SortOrder, TechniqueId, I
 (N'rau_muong_xao_toi', 4, 1, N'ngam_lanh', N'rau_muong', NULL),
 (N'rau_muong_xao_toi', 5, 1, N'phi_thom', N'toi', NULL),
 (N'rau_muong_xao_toi', 6, 1, N'xao', N'rau_muong', NULL);
+
+-- Cỡ cắt riêng thì có cách so sánh và hình riêng, để số đo trong hình luôn đúng với món
+UPDATE RecipeStepTechniques SET EasySize = N'2 ngón tay khép lại', ImageAsset = N'images/techniques/cat_khuc_ca.png'
+WHERE RecipeId = N'canh_chua_ca_loc' AND TechniqueId = N'cat_khuc' AND IngredientId = N'ca_loc';
+UPDATE RecipeStepTechniques SET EasySize = N'bề ngang móng tay út', ImageAsset = N'images/techniques/thai_lat_day.png'
+WHERE RecipeId = N'canh_chua_ca_loc' AND TechniqueId = N'thai_lat' AND IngredientId = N'thom';
 
 -- Nguyên liệu dùng ở từng bước. Percent: bước này dùng bao nhiêu % định lượng của món
 DELETE FROM RecipeStepIngredients WHERE RecipeId IN (SELECT RecipeId FROM @Buoc);

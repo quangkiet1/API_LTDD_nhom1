@@ -35,7 +35,7 @@ public sealed record BusyRequest
 public sealed record SessionRecipeDto(string RecipeId, string Name, string? ImageAsset, int Servings, DateTimeOffset? FinishedAt);
 
 public sealed record SessionIngredientDto(string RecipeId, string IngredientId, string UsedIngredientId, string Name,
-    string Unit, decimal Quantity, bool IsOptional, bool IsSkipped, bool IsPrepared, bool IsEnough);
+    string Unit, decimal Quantity, bool IsOptional, bool IsSkipped, bool IsPrepared, bool IsEnough, EasyAmountDto EasyAmount);
 
 public sealed record SessionTaskDto(int TaskOrder, string RecipeId, string RecipeName, int StepOrder, string Content,
     int StartMinute, int ActiveMinutes, int WaitMinutes, int? Burner, HeatLevelDto? Heat, string? DoneSign,

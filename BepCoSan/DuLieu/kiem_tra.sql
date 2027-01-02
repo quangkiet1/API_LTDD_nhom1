@@ -56,7 +56,18 @@ FROM RecipeIngredients i WHERE i.RecipeId NOT LIKE N'user[_]%'
 UNION ALL
 SELECT N'12. Kỹ thuật gắn với nguyên liệu không có trong món', COUNT(*)
 FROM RecipeStepTechniques t WHERE t.IngredientId IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = t.RecipeId AND i.IngredientId = t.IngredientId);
+  AND NOT EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = t.RecipeId AND i.IngredientId = t.IngredientId)
+UNION ALL
+SELECT N'13. Gia vị chưa có cách đong bằng muỗng, vá', COUNT(*)
+FROM Ingredients i WHERE i.[Group] = N'Gia vị' AND NOT EXISTS (SELECT 1 FROM IngredientMeasures m WHERE m.IngredientId = i.IngredientId)
+UNION ALL
+SELECT N'14. Quy đổi muỗng, vá nhỏ hơn hoặc bằng 0', COUNT(*)
+FROM IngredientMeasures WHERE BaseQuantity <= 0
+UNION ALL
+SELECT N'15. Cỡ cắt có số đo mà thiếu cách so sánh hoặc thiếu hình', COUNT(*)
+FROM RecipeStepTechniques t WHERE t.RecipeId NOT LIKE N'user[_]%' AND t.Size IS NOT NULL AND (t.EasySize IS NULL OR t.ImageAsset IS NULL)
+UNION ALL
+SELECT N'16. Kỹ thuật, mức lửa chưa có hình', (SELECT COUNT(*) FROM Techniques WHERE ImageAsset IS NULL) + (SELECT COUNT(*) FROM HeatLevels WHERE ImageAsset IS NULL);
 
 -- Tổng quan từng món
 SELECT r.RecipeId, r.Name, r.Servings,

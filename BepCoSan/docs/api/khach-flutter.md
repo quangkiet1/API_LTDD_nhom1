@@ -62,6 +62,37 @@
 - Chỉ chủ món nhìn thấy. `GET /api/recipes` và `GET /api/recipes/{id}` có thêm `isMine`, `isFavorite`; nhớ gửi token thì mới thấy món của mình.
 - Nguyên liệu phải có trong `GET /api/ingredients`. Chưa có API tải ảnh, nên `imageAsset` của món tự thêm là null.
 
+### Nhập và hiện bằng muỗng, vá
+
+`GET /api/ingredients` trả thêm `measures[]` của từng nguyên liệu, dùng để đổ vào ô chọn đơn vị:
+
+```json
+{"ingredientId":"duong","name":"Đường","unit":"g","measures":[
+  {"measureId":"muong_ca_phe","name":"Muỗng cà phê","baseQuantity":4,"step":0.25},
+  {"measureId":"muong_canh","name":"Muỗng canh","baseQuantity":12,"step":0.5}]}
+```
+
+**Gửi lên:** thêm `measureId` thì `quantity` là số muỗng, vá. Bỏ trống thì là g, ml, quả như cũ.
+
+```json
+{"ingredientId":"nuoc_mam","quantity":2,"measureId":"muong_canh","isOptional":false}
+```
+
+Trong bước nấu, ghi `percent` **hoặc** `quantity` kèm `measureId`, không ghi cả hai.
+
+**Nhận về:** mỗi nguyên liệu (chi tiết món, từng bước, buổi nấu) có `easyAmount`:
+
+```json
+{"quantity":20,"unit":"ml","easyAmount":{"text":"1 muỗng canh và 1 muỗng cà phê","isApproximate":false,
+  "parts":[{"measureId":"muong_canh","name":"Muỗng canh","quantity":1,"imageAsset":"images/measures/muong_canh.png"},
+           {"measureId":"muong_ca_phe","name":"Muỗng cà phê","quantity":1,"imageAsset":"images/measures/muong_ca_phe.png"}]}}
+```
+
+- Hiện `text` là đủ. Muốn vẽ hình thì lặp qua `parts`. `parts` trống là món đó cân theo g hoặc đếm quả.
+- `isApproximate = true` là lệch trên 5%, `text` đã có sẵn chữ "khoảng".
+- Chi tiết món có thêm `measureId`, `measureQuantity`: đúng số người dùng đã nhập, để đổ lại vào form sửa.
+- Tủ lạnh và đi chợ vẫn nhập bằng g, ml, quả.
+
 ## 4. Yêu thích và lịch sử
 
 | API | Việc |

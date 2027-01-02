@@ -29,6 +29,8 @@ public class AppDbContext : DbContext
     public DbSet<RecipeStepIngredient> RecipeStepIngredients => Set<RecipeStepIngredient>();
     public DbSet<CookingModeSetting> CookingModeSettings => Set<CookingModeSetting>();
     public DbSet<FavoriteRecipe> FavoriteRecipes => Set<FavoriteRecipe>();
+    public DbSet<Measure> Measures => Set<Measure>();
+    public DbSet<IngredientMeasure> IngredientMeasures => Set<IngredientMeasure>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -58,6 +60,17 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<RecipeStepIngredient>()
             .HasOne(i => i.RecipeIngredient).WithMany().HasForeignKey(i => new { i.RecipeId, i.IngredientId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<IngredientMeasure>()
+            .HasOne(m => m.Ingredient).WithMany().HasForeignKey(m => m.IngredientId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<IngredientMeasure>()
+            .HasOne(m => m.Measure).WithMany().HasForeignKey(m => m.MeasureId)
+            .OnDelete(DeleteBehavior.Restrict);
+        // Chỉ chọn được đơn vị đã có trong bảng quy đổi của đúng nguyên liệu đó
+        modelBuilder.Entity<RecipeIngredient>()
+            .HasOne<IngredientMeasure>().WithMany().HasForeignKey(i => new { i.IngredientId, i.MeasureId })
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<Recipe>()
