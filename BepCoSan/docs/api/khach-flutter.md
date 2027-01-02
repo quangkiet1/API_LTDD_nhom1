@@ -24,13 +24,16 @@
 
 🔒 `GET /api/recipes/suggestions?servings=4` (bỏ `servings` thì lấy khẩu phần gốc). Món nấu được đứng đầu.
 
+Có thứ không ăn được thì thêm `exclude`, nhiều thứ thì lặp lại: `?exclude=ca_loc&exclude=dau_hao`. Món có thứ đó là **thành phần chính** thì không trả về. Chỉ là đồ phụ thì vẫn trả về và thứ đó nằm trong `skipIngredientIds`.
+
 | Trường | Nghĩa |
 |---|---|
 | `isEnough` | Đủ hết |
-| `canCook` | Chỉ thiếu thành phần phụ |
+| `canCook` | Đủ mọi thành phần chính, chỉ thiếu đồ phụ |
 | `matchPercent` | Có đủ bao nhiêu % số nguyên liệu |
 | `missing[]` | Thiếu gì, bao nhiêu, `isOptional` |
 | `expiringSoon[]` | Tên đồ còn từ 3 ngày trở xuống là hết hạn |
+| `skipIngredientIds[]` | Đồ phụ cần bỏ. Gửi nguyên danh sách này khi so tủ hoặc tạo buổi nấu là nấu được |
 
 Đồ đã hết hạn không được tính là có.
 
@@ -106,7 +109,7 @@ Lịch sử trả `page`, `pageSize`, `total`, `items[]`. `source` là `session`
 
 ## 5. Bỏ nguyên liệu không ăn được
 
-`isOptional = false` là **thành phần chính**, `true` là **thành phần phụ**. Cả hai đều bỏ được. Bỏ thành phần chính thì phần trả về có câu nhắc trong `warnings`, hãy hiện cho người nấu xem.
+`isOptional = false` là **thành phần chính**, `true` là **thành phần phụ**. **Chỉ bỏ được thành phần phụ.** Bỏ thành phần chính trả 409 `main_ingredient_required`, vì thiếu nó thì không còn là món đó. Món khách tự thêm phải có ít nhất một thành phần chính.
 
 | Lúc nào | Cách gửi |
 |---|---|
@@ -115,6 +118,8 @@ Lịch sử trả `page`, `pageSize`, `total`, `items[]`. `source` là `session`
 | Bấm "đã nấu" | `POST /api/recipes/{id}/cooked` với `{"requestId":"...","skipIngredientIds":["ot"]}` |
 
 Nguyên liệu đã bỏ thì không tính là thiếu, không vào danh sách đi chợ và không trừ trong tủ.
+
+Bấm "đã nấu" mà thiếu đồ phụ thì **không cần** gửi `skipIngredientIds`: backend tự coi là không dùng, trả 200 và ghi tên vào `notUsed`.
 
 ## 6. Thay đổi ở tủ lạnh và đi chợ
 
@@ -127,6 +132,7 @@ Nguyên liệu đã bỏ thì không tính là thiếu, không vào danh sách �
 | HTTP | code | Nghĩa |
 |---|---|---|
 | 400 | `recipe_invalid` | Món nhập sai, xem `message` |
+| 409 | `main_ingredient_required` | Bỏ thành phần chính |
 | 400 | `invalid_recipe` | Danh sách món có phần tử rỗng |
 | 400 | `skip_ingredient_invalid` | Món không có nguyên liệu muốn bỏ |
 | 403 | `recipe_read_only` | Món có sẵn, không sửa hay xóa được |

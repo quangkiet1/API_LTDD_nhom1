@@ -21,20 +21,22 @@ public sealed class RecipeCookingService(AppDbContext db, IRecipeStockService st
             if (!string.Equals(previous.RecipeId, recipeId, StringComparison.OrdinalIgnoreCase))
                 throw new InventoryException(409, "request_id_conflict", "requestId đã được dùng cho một công thức khác.");
             await transaction.CommitAsync(cancellationToken);
-            return new(new(previous.RequestId, previous.RecipeId, previous.CookedAt, true), null);
+            return new(new(previous.RequestId, previous.RecipeId, previous.CookedAt, true, []), null);
         }
 
         // Recompute inside the inventory write transaction; never trust a prior client check.
         var check = await stock.CheckAsync(userId, recipeId, cancellationToken, skip)
             ?? throw new InventoryException(404, "recipe_not_found", "Công thức không tồn tại.");
-        if (check.Code is not null || !check.IsEnough)
+        // Thiếu đồ phụ thì coi như không dùng, giống canCook của phần gợi ý. Thiếu thành phần chính thì báo lỗi
+        var used = check.Ingredients.Where(i => i.IsEnough).ToList();
+        if (!check.CanCook || used.Count == 0)
             return new(null, check);
 
-        var ids = check.Ingredients.Select(i => i.IngredientId).ToList();
+        var ids = used.Select(i => i.IngredientId).ToList();
         var items = await db.FridgeItems.Where(f => f.UserId == userId && ids.Contains(f.IngredientId))
             .ToDictionaryAsync(f => f.IngredientId, StringComparer.OrdinalIgnoreCase, cancellationToken);
         var now = DateTimeOffset.UtcNow;
-        foreach (var required in check.Ingredients)
+        foreach (var required in used)
         {
             var item = items[required.IngredientId];
             item.Quantity -= required.RequiredQuantity;
@@ -48,6 +50,6 @@ public sealed class RecipeCookingService(AppDbContext db, IRecipeStockService st
         db.CookingConfirmations.Add(confirmation);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(new(requestId, check.RecipeId, now, false), null);
+        return new(new(requestId, check.RecipeId, now, false, check.Ingredients.Except(used).Select(i => i.Name).ToList()), null);
     }
 }

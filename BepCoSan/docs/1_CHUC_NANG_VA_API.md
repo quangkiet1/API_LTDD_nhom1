@@ -67,10 +67,10 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 |---|---|
 | `GET /api/recipes` | Danh sách món. Gửi kèm token thì có thêm món của mình |
 | `GET /api/recipes/{id}` | Chi tiết món: nguyên liệu, từng bước, lửa, kỹ thuật |
-| 🔒 `GET /api/recipes/suggestions?servings=4` | Gợi ý món từ tủ lạnh |
+| 🔒 `GET /api/recipes/suggestions?servings=4&exclude=ca_loc` | Gợi ý món từ tủ lạnh. `exclude` là thứ không ăn được |
 | 🔒 `GET /api/recipes/{id}/check` | So tủ một món |
 | 🔒 `POST /api/recipes/check-many` | So tủ cả mâm 1–3 món, kèm đồ thay thế |
-| 🔒 `POST /api/recipes/{id}/cooked` | Bấm "đã nấu", trừ tủ ngay, không theo hướng dẫn |
+| 🔒 `POST /api/recipes/{id}/cooked` | Bấm "đã nấu", trừ tủ ngay, không theo hướng dẫn. Thiếu đồ phụ vẫn được, thiếu thành phần chính thì báo lỗi |
 | 🔒 `POST /api/recipes` | Khách thêm món |
 | 🔒 `PUT /api/recipes/{id}` | Sửa món của mình |
 | 🔒 `DELETE /api/recipes/{id}` | Xóa món của mình |
@@ -94,10 +94,10 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 | 🔒 `GET /api/cooking-sessions/current` | Buổi nấu đang dở, gọi khi mở lại app |
 | 🔒 `GET /api/cooking-sessions/{id}` | Xem một buổi nấu |
 | 🔒 `PUT /api/cooking-sessions/{id}/recipes/{recipeId}/ingredients/{ingredientId}` | Đã soạn, bỏ ra, hoặc thay thế |
-| 🔒 `POST /api/cooking-sessions/{id}/start` | Bật bếp, chỉ được khi soạn đủ |
+| 🔒 `POST /api/cooking-sessions/{id}/start` | Bật bếp, chỉ được khi soạn đủ. Lấy đồ khỏi tủ, chia cho từng món |
 | 🔒 `PUT /api/cooking-sessions/{id}/tasks/{taskOrder}/done` | Xong một việc |
 | 🔒 `POST /api/cooking-sessions/{id}/busy` | Báo bận 1–60 phút. Hai người nấu thì gửi thêm `cook` để người kia làm thay |
-| 🔒 `POST /api/cooking-sessions/{id}/cancel` | Hủy buổi nấu |
+| 🔒 `POST /api/cooking-sessions/{id}/cancel` | Hủy buổi nấu, món chưa xong thì trả đồ lại tủ |
 
 ### Yêu thích và lịch sử (4)
 
@@ -129,7 +129,8 @@ JSON mẫu của từng API: [khach-flutter.md](api/khach-flutter.md), [nau-nhie
 | Xếp lịch nhiều món, chia việc cho 2 người | `Services/CookingScheduler.cs`, `Services/ScheduleSearch.cs` |
 | Viết câu hướng dẫn theo đồ đang dùng thật | `Services/StepText.cs` |
 | Chọn việc làm ngay, canh nồi khỏi cháy | `Services/CookingGuide.cs` |
-| Tạo buổi nấu, trừ tủ | `Services/CookingSessionService.cs` |
+| Tạo buổi nấu, giữ đồ cho từng món, hủy thì trả lại | `Services/CookingSessionService.cs` (`HoldAsync`, `ReturnHeldAsync`) |
+| Hai việc cùng lúc không đụng nhau | `Services/InventoryTransaction.cs` |
 | Cộng nhu cầu cả mâm, đồ thay thế | `Services/MealService.cs` |
 | Gợi ý món | `Services/SuggestionService.cs` |
 | Đổi g, ml sang muỗng, vá | `Services/KitchenMeasure.cs` |
@@ -141,11 +142,18 @@ Biết trước để không bị bất ngờ lúc demo:
 
 1. **Chỉ 2 trong 11 món nấu theo hướng dẫn được:** canh chua cá lóc và rau muống xào tỏi. 9 món kia chưa có số phút, nhưng vẫn xem, so tủ, đi chợ và bấm "đã nấu" được.
 2. **Món khách tự viết** thì app giữ nguyên câu chữ, chỉ ghi thêm "Đã bỏ cà chua, bỏ qua phần này". Chỉ món có dữ liệu trong `RecipeStepActions` mới tự bỏ được từng câu.
-3. **Lịch nấu là lịch ngắn nhất tìm được trong 1,2 triệu lần thử**, chưa chứng minh là ngắn nhất tuyệt đối. Nhiều người ăn hơn thì không bao giờ ra lịch ngắn hơn (đã thử 1–8 người).
+3. **Lịch nấu là lịch ngắn nhất tìm được trong 1,2 triệu lần thử**, chưa chứng minh là ngắn nhất tuyệt đối. Mâm 3 món còn có thể bị báo không xếp được khi hết số lần thử. Nhiều người ăn hơn thì không bao giờ ra lịch ngắn hơn (đã thử 1–8 người).
 4. **Hai người nấu dùng chung một tài khoản, một màn hình.** Chưa chia ra hai điện thoại.
 5. Số phút, chỉ số 10% và 15%, quy đổi muỗng và vá đều là **ước lượng**, chưa đo thật.
 6. Tủ lạnh và đi chợ chỉ nhập bằng g, ml, quả.
 7. Chưa có: admin, tải ảnh cho món tự thêm, đổi hoặc quên mật khẩu, nút Authorize trên Swagger.
 8. `WeatherForecast` là file mẫu của Visual Studio, nên xóa trước khi nộp.
 
-Kiểm thử: 89/89 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md).
+9. **Chưa có dinh dưỡng**, và chưa có danh sách "nhà luôn có sẵn". Hết muối thì app vẫn báo là thiếu. Hai phần này nhóm chưa chốt.
+10. Hủy giữa chừng thì app trả hết đồ của món chưa xong, kể cả thứ đã cắt hoặc đã cho vào nồi. Người nấu tự sửa lại tủ.
+
+Kiểm thử: 104/104 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md). Tự chạy lại toàn bộ 10 bộ test trên database tạm, khoảng 3 phút:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\Run-AllTests.ps1
+```

@@ -21,19 +21,21 @@ internal sealed class ScheduleSearch
     private readonly List<List<Node>> _dishes = [];
     private readonly int _burners, _rest, _cooks, _offset, _shortest;
     private readonly bool _prepFirst;
+    private readonly CancellationToken _cancel;
     private readonly int[] _burnerLoad;   // mỗi phút có mấy nồi trên bếp
     private readonly int[,] _hands;   // mỗi phút từng người đang làm món nào, 0 = rảnh
     private List<Node> _order = [];
     private List<PlanStep>? _best;
     private int _bestLength, _tries, _limit;
+    private bool _everyMinute;   // lượt 2: món được xong sớm bao nhiêu phút cũng được, miễn chưa quá hạn để
 
-    public ScheduleSearch(IReadOnlyList<List<PlanStep>> dishes, int burners, bool prepFirst, int rest, int cooks)
+    public ScheduleSearch(IReadOnlyList<List<PlanStep>> dishes, int burners, bool prepFirst, int rest, int cooks, CancellationToken cancel)
     {
-        (_burners, _prepFirst, _rest, _cooks) = (burners, prepFirst, rest, cooks);
+        (_burners, _prepFirst, _rest, _cooks, _cancel) = (burners, prepFirst, rest, cooks, cancel);
         for (var d = 0; d < dishes.Count; d++) _dishes.Add(Link(dishes[d], d + 1));
 
         var all = _dishes.SelectMany(d => d).ToList();
-        _offset = all.Sum(n => n.Step.Active + n.Step.Wait + rest) + EarlyFinish[^1];
+        _offset = all.Sum(n => n.Step.Active + n.Step.Wait + rest) + Math.Max(EarlyFinish[^1], _dishes.Max(d => d[^1].Step.Hold));
         _bestLength = _offset;
         _burnerLoad = new int[_offset + rest + 1];
         _hands = new int[cooks, _offset + rest + 1];
@@ -54,13 +56,25 @@ internal sealed class ScheduleSearch
         foreach (var (order, early) in choices)
         {
             if (_best is not null && _bestLength <= _shortest) break;
-            _limit = _tries + MaxTries / choices.Count;
             for (var i = 0; i < order.Length; i++) _dishes[order[i]][^1].Early = early[i];
-            _order = [.. order.SelectMany(d => _dishes[d].Where(n => !n.IsPrep).Reverse()),
-                .. order.SelectMany(d => _dishes[d].Where(n => n.IsPrep).Reverse())];
-            Place(0, 0, null);
+            Search(order, MaxTries / choices.Count);
         }
+        if (_best is not null || _dishes.Count == 1) return _best;
+
+        // Lượt 1 chỉ thử các mốc trong EarlyFinish cho nhanh. Chưa có lịch thì thử lại từng phút một để không bỏ sót
+        _everyMinute = true;
+        var orders = Permutations([.. Enumerable.Range(0, _dishes.Count)]).ToList();
+        foreach (var order in orders) Search(order, MaxTries / orders.Count);
         return _best;
+    }
+
+    // Thử xếp theo một thứ tự món. tries: được thử thêm bao nhiêu lần
+    private void Search(int[] order, int tries)
+    {
+        _limit = _tries + tries;
+        _order = [.. order.SelectMany(d => _dishes[d].Where(n => !n.IsPrep).Reverse()),
+            .. order.SelectMany(d => _dishes[d].Where(n => n.IsPrep).Reverse())];
+        Place(0, 0, null);
     }
 
     // Đặt bước thứ index, rồi tới các bước còn lại. first: phút sớm nhất đã dùng. prepDeadline: giờ phải sơ chế xong
@@ -77,13 +91,14 @@ internal sealed class ScheduleSearch
         if (_prepFirst && node.IsPrep) prepDeadline ??= first;
 
         var isLast = node.Followers.Count == 0;
-        var latest = isLast ? -node.Early : node.Followers.Min(f => f.Step.Start);
-        var earliest = isLast ? latest : latest - step.Hold;
+        var latest = !isLast ? node.Followers.Min(f => f.Step.Start) : _everyMinute ? 0 : -node.Early;
+        var earliest = isLast && !_everyMinute ? latest : latest - step.Hold;
         for (var end = latest; end >= earliest; end--)
         {
             step.Start = end - step.Active - step.Wait;
             if (node.Before - step.Start >= _bestLength) return;   // lùi nữa chỉ dài hơn lịch đang có
             if (++_tries > _limit) return;
+            if (_tries % 1024 == 0) _cancel.ThrowIfCancellationRequested();   // app ngắt kết nối thì dừng luôn
             if (prepDeadline is not null && step.HandsEnd > prepDeadline) continue;
 
             var burnerEnd = step.Heat > 0 && node.Next is { Step.UsesBurner: true } next ? Math.Max(next.Step.Start, step.End) : step.End;

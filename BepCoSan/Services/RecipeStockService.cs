@@ -10,9 +10,10 @@ public sealed class RecipeStockService(AppDbContext db, TimeProvider clock) : IR
     public async Task<RecipeCheckResponse?> CheckAsync(Guid userId, string recipeId, CancellationToken cancellationToken, List<string>? skip = null)
     {
         recipeId = recipeId.Trim();
-        var canonicalId = await db.Recipes.VisibleTo(userId).Where(r => r.RecipeId == recipeId)
-            .Select(r => r.RecipeId).SingleOrDefaultAsync(cancellationToken);
-        if (canonicalId is null) return null;
+        var recipe = await db.Recipes.VisibleTo(userId).Where(r => r.RecipeId == recipeId)
+            .Select(r => new { r.RecipeId, r.Name }).SingleOrDefaultAsync(cancellationToken);
+        if (recipe is null) return null;
+        var canonicalId = recipe.RecipeId;
 
         var required = await db.RecipeIngredients.AsNoTracking().Where(r => r.RecipeId == canonicalId)
             .OrderBy(r => r.IngredientId)
@@ -23,6 +24,8 @@ public sealed class RecipeStockService(AppDbContext db, TimeProvider clock) : IR
 
         if (skip is { Count: > 0 })
         {
+            if (required.FirstOrDefault(r => !r.IsOptional && skip.Contains(r.IngredientId, StringComparer.OrdinalIgnoreCase)) is { } main)
+                throw MealService.MainRequired(main.Name, recipe.Name);
             required.RemoveAll(r => skip.Contains(r.IngredientId, StringComparer.OrdinalIgnoreCase));
             if (required.Count == 0)
                 throw new InventoryException(409, "all_ingredients_skipped", "Không thể bỏ hết nguyên liệu của món.");

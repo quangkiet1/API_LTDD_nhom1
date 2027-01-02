@@ -1,4 +1,5 @@
 using BepCoSan.Data;
+using BepCoSan.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace BepCoSan.Services;
@@ -22,6 +23,21 @@ public static class FridgeStock
         return rows.ToDictionary(r => r.IngredientId, r => IsExpired(r.NearestExpiryDate, today)
             ? new StockItem(r.IngredientId, r.Name, 0, r.Quantity, r.NearestExpiryDate)
             : new StockItem(r.IngredientId, r.Name, r.Quantity, 0, r.NearestExpiryDate), StringComparer.OrdinalIgnoreCase);
+    }
+
+    // Cộng thêm đồ vào một dòng trong tủ. Đồ cũ đã hết hạn thì bỏ, còn lại giữ hạn gần nhất.
+    // Trả: số lượng đồ cũ đã bỏ.
+    public static decimal Add(FridgeItem item, decimal quantity, DateOnly? expiry, DateOnly today)
+    {
+        var discarded = IsExpired(item.NearestExpiryDate, today) ? item.Quantity : 0;
+        item.Quantity -= discarded;
+        if (item.Quantity == 0) item.NearestExpiryDate = expiry;
+        else if (expiry is not null && !(item.NearestExpiryDate < expiry)) item.NearestExpiryDate = expiry;
+        if (item.Quantity + quantity > QuantityRules.Maximum)
+            throw new InventoryException(409, "quantity_limit", "Tổng tồn vượt giới hạn số lượng.");
+        item.Quantity += quantity;
+        item.UpdatedAt = DateTimeOffset.UtcNow;
+        return discarded;
     }
 
     public static decimal Usable(this Dictionary<string, StockItem> stock, string ingredientId) =>

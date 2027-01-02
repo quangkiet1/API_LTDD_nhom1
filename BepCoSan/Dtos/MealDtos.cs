@@ -19,13 +19,14 @@ public sealed record MealRequest
     public List<MealRecipeRequest> Recipes { get; init; } = [];
 }
 
+// OptionalInRecipeIds: nguyên liệu này là đồ phụ ở những món nào, tức là bỏ hoặc thay được ở món đó.
+// Substitutes: số lượng chỉ tính cho phần đồ phụ
 public sealed record SubstituteDto(string IngredientId, string Name, string Unit,
     decimal RequiredQuantity, decimal AvailableQuantity, bool IsEnough, string? Note);
 
 public sealed record MealIngredientDto(string IngredientId, string Name, string Unit,
     decimal RequiredQuantity, decimal AvailableQuantity, decimal MissingQuantity, bool IsEnough,
-    bool IsOptional, decimal ExpiredQuantity, List<string> UsedInRecipes, List<SubstituteDto> Substitutes);
+    bool IsOptional, decimal ExpiredQuantity, List<string> UsedInRecipes, List<string> OptionalInRecipeIds, List<SubstituteDto> Substitutes);
 
-// CanCook: chỉ thiếu đồ tùy chọn. EnoughForPercent: tủ đủ cho bao nhiêu % khẩu phần
-public sealed record MealCheckResponse(bool IsEnough, bool CanCook, int EnoughForPercent, List<MealIngredientDto> Ingredients,
-    List<string> Warnings);   // nhắc khi bỏ thành phần chính
+// CanCook: tủ đủ mọi thành phần chính, chỉ thiếu đồ phụ. EnoughForPercent: thành phần chính đủ cho bao nhiêu % khẩu phần
+public sealed record MealCheckResponse(bool IsEnough, bool CanCook, int EnoughForPercent, List<MealIngredientDto> Ingredients);

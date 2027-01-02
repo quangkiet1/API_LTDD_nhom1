@@ -29,6 +29,8 @@ internal static class SchedulerChecks
         DemoMeal();
         ModesAndServings();
         RandomMeals();
+        NothingMissed();
+        Cancelled();
         SafetyGate();
         TwoCooksGuide();
         SlowCook(1);
@@ -121,6 +123,87 @@ internal static class SchedulerChecks
         }
         Check(found > 50, $"Chỉ xếp được {found}/150 mâm ngẫu nhiên.");
         Console.WriteLine($"PASS: 150 mâm ngẫu nhiên: {found} có lịch đúng luật, {none} không xếp được, lâu nhất {slowest} ms");
+    }
+
+    // So với cách thử hết mọi khả năng trên mâm nhỏ: có lịch thì phải tìm ra
+    private static void NothingMissed()
+    {
+        var random = new Random(11);
+        int possible = 0, gap = 0;
+        for (var n = 0; n < 600; n++)
+        {
+            var burners = random.Next(1, 3);
+            List<PlanStep>[] dishes = [Small("a", random), Small("b", random)];
+            var shortest = ShortestByHand(dishes, burners);
+            var plan = CookingScheduler.Together(dishes, burners, false, 0);
+            Check(plan is null == shortest is null, $"Mâm nhỏ {n}: thử hết thì {(shortest is null ? "không có" : "có")} lịch, thuật toán nói ngược lại.");
+            if (plan is null) continue;
+            Validate(plan, burners, 0, false);
+            possible++;
+            if (Length(plan) > shortest) gap++;
+        }
+        Check(possible is > 100 and < 600, $"Bộ mâm nhỏ không đủ đa dạng: {possible}/600 có lịch.");
+        Console.WriteLine($"PASS: 600 mâm nhỏ, {possible} mâm có lịch đều tìm ra, không sót. {gap} mâm có lịch dài hơn mức ngắn nhất");
+
+        static List<PlanStep> Small(string id, Random r) => Enumerable.Range(1, 3).Select(i => new PlanStep
+        {
+            RecipeId = id, StepOrder = i, Active = r.Next(1, 6), Wait = i == 3 ? 0 : r.Next(0, 2) * r.Next(1, 8), Hold = i == 3 ? r.Next(0, 26) : r.Next(0, 3), Heat = r.Next(0, 5) == 0 ? null : 2
+        }).ToList();
+    }
+
+    // Thử mọi giờ của mọi bước trong mâm 2 món. Trả: số phút ngắn nhất, null nếu không có lịch nào
+    private static int? ShortestByHand(List<PlanStep>[] dishes, int burners)
+    {
+        List<int[]> Starts(List<PlanStep> d)   // giờ bắt đầu của 3 bước, món kết thúc ở phút 0
+        {
+            var all = new List<int[]>();
+            for (var x = 0; x <= d[0].Hold; x++)
+            for (var y = 0; y <= d[1].Hold; y++)
+            {
+                var c = -d[2].Active - d[2].Wait;
+                var b = c - y - d[1].Active - d[1].Wait;
+                all.Add([b - x - d[0].Active - d[0].Wait, b, c]);
+            }
+            return all;
+        }
+        int? best = null;
+        var second = Starts(dishes[1]);
+        foreach (var a in Starts(dishes[0]))
+        foreach (var b in second)
+        for (var shift = -dishes[1][2].Hold; shift <= dishes[0][2].Hold; shift++)   // món hai xong sau món một bao nhiêu phút
+        {
+            var length = Math.Max(0, shift) - Math.Min(a[0], b[0] + shift);
+            if (length >= best) continue;
+            var fits = true;
+            for (var i = 0; i < 3 && fits; i++)
+            for (var j = 0; j < 3 && fits; j++)
+            {
+                var (p, q, s, t) = (dishes[0][i], dishes[1][j], a[i], b[j] + shift);
+                fits = !(s < t + q.Active && t < s + p.Active);
+                if (!fits || burners == 2 || !p.UsesBurner || !q.UsesBurner) continue;
+                var end1 = i < 2 && dishes[0][i + 1].UsesBurner ? a[i + 1] : s + p.Active + p.Wait;   // nồi nằm trên bếp tới bước sau
+                var end2 = j < 2 && dishes[1][j + 1].UsesBurner ? b[j + 1] + shift : t + q.Active + q.Wait;
+                fits = !(s < end2 && t < end1);
+            }
+            if (fits) best = length;
+        }
+        return best;
+    }
+
+    // App ngắt kết nối thì dừng xếp lịch, không chạy tiếp cho hết
+    private static void Cancelled()
+    {
+        List<PlanStep>[] dishes = [Dish("canh", Soup, true), Dish("rau", Greens, true), Dish("thit", Pork, true)];
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        var watch = Stopwatch.StartNew();
+        try { CookingScheduler.Plan(dishes, true, 1, 1, true, 1, stop.Token); }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine($"PASS: hủy giữa chừng thì dừng sau {watch.ElapsedMilliseconds} ms");
+            return;
+        }
+        Check(false, "Đã hủy mà vẫn xếp lịch tiếp.");
     }
 
     private static List<PlanStep> RandomDish(string id, Random random)

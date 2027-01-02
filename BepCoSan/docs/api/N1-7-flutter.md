@@ -17,14 +17,14 @@ Recipe ID được trim trước khi tra cứu và kiểm tra phát lại, giữ
 200 lần đầu:
 
 ```json
-{"requestId":"3c65c329-f7aa-473c-8473-3ea84120a594","recipeId":"trung_luoc","cookedAt":"2026-12-30T03:00:00+00:00","isReplay":false}
+{"requestId":"3c65c329-f7aa-473c-8473-3ea84120a594","recipeId":"trung_luoc","cookedAt":"2026-12-30T03:00:00+00:00","isReplay":false,"notUsed":[]}
 ```
 
 Gửi lại cùng requestId/công thức/tài khoản trả **200**, cùng cookedAt, `isReplay=true`; không trừ thêm. Tất cả trường trong response thành công đều không nullable. cookedAt là ISO 8601 UTC. requestId được phân biệt theo tài khoản; cùng ID ở hai tài khoản không dùng chung dấu thao tác.
 
 ## Thiếu nguyên liệu hoặc thiếu dữ liệu
 
-Server đọc lại tồn tại thời điểm xác nhận, trong giao dịch có khóa ghi theo tài khoản; không dùng kết quả /check trước đó do client gửi. Nếu thiếu bất kỳ nguyên liệu nào, **409**, không trừ bất kỳ dòng nào, không lưu dấu thành công:
+Server đọc lại tồn tại thời điểm xác nhận, trong giao dịch có khóa ghi theo tài khoản; không dùng kết quả /check trước đó do client gửi. Thiếu **đồ phụ** thì vẫn 200: không trừ thứ đó và ghi tên vào `notUsed` (bản phát lại thì `notUsed` rỗng). Nếu thiếu bất kỳ **thành phần chính** nào, **409**, không trừ bất kỳ dòng nào, không lưu dấu thành công:
 
 ```json
 {"code":"insufficient_ingredients","message":"Tủ không đủ nguyên liệu; chưa trừ tồn.","check":{"recipeId":"trung_luoc","hasIngredientData":true,"isEnough":false,"ingredients":[{"ingredientId":"trung_ga","name":"Trứng gà","unit":"quả","requiredQuantity":2,"availableQuantity":1,"missingQuantity":1,"isEnough":false}],"code":null,"message":null}}

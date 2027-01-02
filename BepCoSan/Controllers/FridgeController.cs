@@ -43,7 +43,10 @@ public class FridgeController : ControllerBase
                 Name = item.Ingredient.Name,
                 Unit = item.Ingredient.Unit,
                 item.Quantity,
-                item.NearestExpiryDate
+                item.NearestExpiryDate,
+                // Phần đã lấy ra cho buổi nấu đang dở, không nằm trong Quantity
+                HeldQuantity = _db.CookingSessionIngredients
+                    .Where(h => h.Session.UserId == userId && h.UsedIngredientId == item.IngredientId).Sum(h => h.HeldQuantity)
             })
             .ToListAsync(cancellationToken);
 

@@ -69,11 +69,14 @@ Thanh dưới có 4 mục: **Trang chủ, Tủ lạnh, Đi chợ, Tài khoản**
 - [ ] Ba nhóm: nấu được ngay (`isEnough`), chỉ thiếu đồ phụ (`canCook`), còn thiếu.
 - [ ] Nhãn "Có hướng dẫn" khi `hasTiming = true`.
 - [ ] Ô tìm theo tên (lọc trên danh sách đã tải).
+- [ ] Nút "Không ăn được": chọn nguyên liệu rồi gọi lại với `exclude`. Món có thứ đó là thành phần chính sẽ biến mất.
+- [ ] Bấm Nấu thì gửi kèm `skipIngredientIds` của món.
 
 **M5. Tủ lạnh**: `GET`, `POST`, `PUT`, `DELETE fridge`, `GET ingredients`
 - [ ] Danh sách đồ, số lượng, hạn dùng. Ẩn hoặc làm mờ đồ còn 0. Đỏ khi hết hạn, vàng khi còn từ 3 ngày trở xuống.
 - [ ] Thêm đồ: chọn từ danh mục, **không cho gõ tên tự do**. Hiện đơn vị g, ml, quả cạnh ô số.
 - [ ] Gặp 409 thì mở màn hình sửa của đồ đó.
+- [ ] `heldQuantity` lớn hơn 0 thì ghi thêm "đang giữ cho buổi nấu: 600 g".
 
 **M6. Chi tiết món**: `GET recipes/{id}`
 - [ ] Nguyên liệu: hiện `easyAmount.text` ("2 muỗng canh"), số g, ml để nhỏ bên cạnh. Tách thành phần chính và phụ theo `isOptional`.
@@ -85,8 +88,8 @@ Thanh dưới có 4 mục: **Trang chủ, Tủ lạnh, Đi chợ, Tài khoản**
 
 **M8. So tủ**: `POST recipes/check-many`
 - [ ] Mỗi nguyên liệu: cần, có, thiếu, dùng cho món nào.
-- [ ] Mỗi dòng thiếu có: **Bỏ ra** và **Đi chợ**. Có `substitutes` thì hiện thêm tên đồ thay thế và lời dặn `note`.
-- [ ] Bấm "Bỏ ra" thì thêm vào `skipIngredientIds` rồi gọi lại `check-many`. Hiện câu trong `warnings`.
+- [ ] Mỗi dòng thiếu có **Đi chợ**. Nút **Bỏ ra** chỉ hiện với các món nằm trong `optionalInRecipeIds`. Có `substitutes` thì hiện thêm tên đồ thay thế và lời dặn `note`.
+- [ ] Bấm "Bỏ ra" thì thêm vào `skipIngredientIds` của món đó rồi gọi lại `check-many`.
 - [ ] "Đi chợ" gọi `POST shopping/from-meal`.
 - [ ] "Tiếp tục" gọi `POST cooking-sessions`, gửi kèm `skipIngredientIds`.
 
@@ -95,8 +98,8 @@ Thanh dưới có 4 mục: **Trang chủ, Tủ lạnh, Đi chợ, Tài khoản**
 - [ ] Hiện tổng số phút `totalMinutes`.
 - [ ] Nút "Bật bếp" mở khi mọi dòng đã tick hoặc đã bỏ. Gọi `POST .../start`.
 - [ ] Bỏ hoặc lấy lại một thứ thì backend xếp lịch lại: phải vẽ lại `tasks` và `totalMinutes` theo kết quả trả về.
-- [ ] Dòng có `isUnused = true` là đồ không còn cần (bỏ cá thì không cần muối chà cá): làm mờ, không bắt tick.
-- [ ] Chỉ hiện nút thay thế khi `substitutes` có dữ liệu. Thành phần chính không thay được.
+- [ ] Dòng có `isUnused = true` là đồ không còn cần vì bước dùng nó đã mất theo đồ khác: làm mờ, không bắt tick.
+- [ ] Chỉ hiện nút thay thế khi `substitutes` có dữ liệu. Thành phần chính không bỏ và không thay được.
 
 **M10. Nấu**: màn hình quan trọng nhất
 - [ ] Hiện **một việc**: tên món, tên bước `title`, các việc nhỏ trong `actions` (mỗi dòng một việc, kèm `doneSign`), hình lửa, hình kỹ thuật, lượng nguyên liệu, dấu hiệu xong.
@@ -106,7 +109,7 @@ Thanh dưới có 4 mục: **Trang chủ, Tủ lạnh, Đi chợ, Tài khoản**
 - [ ] `actions` rỗng (món khách tự viết) thì hiện `content`.
 - [ ] Hai người nấu: chia màn hình làm hai nửa theo `guide.cooks`, mỗi nửa một việc và một nút Xong. `waitingForTaskOrder` khác null thì hiện `message` "Đợi người kia xong...". "Tôi bận" gửi kèm `cook`.
 - [ ] **App không tự sang bước khác.** Việc làm bằng tay: người nấu bấm Xong. Việc đang nấu: hết giờ thì app kêu và hiện dấu hiệu chín, người nấu nhìn nồi rồi mới bấm.
-- [ ] `status = done` thì hiện "Nấu xong", nhắc là đã trừ tủ.
+- [ ] `status = done` thì hiện "Nấu xong", nhắc là đồ đã dùng hết phần giữ. Hủy thì nhắc đồ của món chưa xong đã về lại tủ.
 - [ ] Nên có: giữ màn hình sáng, kêu khi nồi chuyển sang vàng hoặc đỏ.
 - [ ] Nút Xong thật to, vì tay đang ướt.
 - [ ] Nên có: app **đọc to** việc đang làm (`flutter_tts`). Không cần nhận giọng nói nên không sai được.

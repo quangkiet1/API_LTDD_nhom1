@@ -24,7 +24,7 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
     public async Task UpdateAsync(Guid userId, string recipeId, SaveRecipeRequest request, CancellationToken cancellationToken)
     {
         var measures = await ValidateAsync(request, cancellationToken);
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: true, cancellationToken);
         var recipe = await FindOwnAsync(userId, recipeId, cancellationToken);
         var id = recipe.RecipeId;
 
@@ -42,7 +42,7 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
     // Xóa mềm: ẩn khỏi danh sách nhưng lịch sử nấu vẫn còn tên món
     public async Task DeleteAsync(Guid userId, string recipeId, CancellationToken cancellationToken)
     {
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: true, cancellationToken);
         var recipe = await FindOwnAsync(userId, recipeId, cancellationToken);
         recipe.DeletedAt = clock.GetUtcNow();
         await db.FavoriteRecipes.Where(f => f.RecipeId == recipe.RecipeId).ExecuteDeleteAsync(cancellationToken);
@@ -144,6 +144,8 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
             request.Steps.Any(s => s is null || s.Techniques?.Any(t => t is null) == true || s.Ingredients?.Any(i => i is null) == true))
             throw Invalid("Danh sách có phần tử rỗng.");
         foreach (var item in request.Ingredients) QuantityRules.RequirePositive(item.Quantity);
+
+        if (request.Ingredients.All(i => i.IsOptional)) throw Invalid("Món phải có ít nhất một thành phần chính.");
 
         var ids = request.Ingredients.Select(i => i.IngredientId.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (ids.Count != request.Ingredients.Count) throw Invalid("Mỗi nguyên liệu chỉ ghi một lần.");

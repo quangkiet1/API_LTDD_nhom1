@@ -16,6 +16,16 @@ Toàn bộ ảnh lấy từ Wikimedia Commons. **Thay đổi so với bản gố
 | `goi_cuon.jpg` | Gỏi cuốn tôm thịt | Tran Hai Duong | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [Trang gốc](https://commons.wikimedia.org/wiki/File:G%E1%BB%8Fi_cu%E1%BB%91n.jpg) |
 | `ca_bop_kho.jpg` | Cá bớp kho | Phương Huy | [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) | [Trang gốc](https://commons.wikimedia.org/wiki/File:B%E1%BB%AFa_%C4%83n_nh%C3%A0_m%C3%ACnh_ng10th3n2024_%28n%E1%BB%93i_c%C3%A1_b%C3%B3p_kho%29_%281%29.jpg) |
 
+## Hình minh họa quy chuẩn (30 hình)
+
+| Thư mục trong `images/` | Số hình | Nội dung |
+|---|---|---|
+| `heat/` | 4 | Mức lửa |
+| `techniques/` | 21 | Cắt thái, nấu, nêm, sơ chế |
+| `measures/` | 5 | Muỗng, vá, chén, nhúm |
+
+Nhóm tự tạo cho dự án: vẽ bằng code (SVG, script Python viết với sự hỗ trợ của AI Claude) rồi xuất ra PNG. Không dùng hay sửa lại ảnh của người khác.
+
 ## Cần làm khi dùng ảnh
 
 - **CC BY**: phải ghi tên tác giả, giấy phép và việc ảnh đã được chỉnh sửa.

@@ -37,11 +37,11 @@ public class RecipesController : ControllerBase
     [ProducesResponseType<List<RecipeSuggestionDto>>(200)]
     [ProducesResponseType(400)]
     [ProducesResponseType(401)]
-    public async Task<IActionResult> Suggest([Range(1, 20)] int? servings, [FromServices] ISuggestionService suggestions, CancellationToken cancellationToken)
+    public async Task<IActionResult> Suggest([Range(1, 20)] int? servings, [FromQuery, MaxLength(20)] string[]? exclude, [FromServices] ISuggestionService suggestions, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
         if (userId is null) return Unauthorized();
-        return Ok(await suggestions.GetAsync(userId.Value, servings, cancellationToken));
+        return Ok(await suggestions.GetAsync(userId.Value, servings, exclude, cancellationToken));
     }
 
     [HttpGet("{id}")]

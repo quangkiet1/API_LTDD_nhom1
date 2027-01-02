@@ -1,6 +1,6 @@
 ﻿-- N1-9: Dữ liệu món Việt cho ứng dụng Bếp Có Sẵn
 -- Chạy SAU khi đã Update-Database (đã có đủ 4 bảng).
--- Chạy lần 2 sẽ báo trùng khóa chính và không thêm gì, dữ liệu cũ không bị mất.
+-- Chạy lại nhiều lần được. Database đã có sẵn một phần thì chỉ thêm phần còn thiếu.
 -- Trong SSMS: chọn đúng database ở ô thả xuống cạnh nút Execute trước khi chạy.
 SET NOCOUNT ON;
 SET XACT_ABORT ON; -- gặp lỗi ở bất kỳ dòng nào thì hủy toàn bộ
@@ -8,7 +8,8 @@ BEGIN TRANSACTION;
 
 -- 1. DANH MỤC NGUYÊN LIỆU: thêm trước vì bảng RecipeIngredients tham chiếu tới đây
 -- Đơn vị: g (cân), ml (chất lỏng), quả (thứ thường đếm từng quả)
-INSERT INTO Ingredients (IngredientId, Name, [Group], Unit) VALUES
+DECLARE @NguyenLieu TABLE (IngredientId nvarchar(64) PRIMARY KEY, Name nvarchar(100), [Group] nvarchar(50), Unit nvarchar(10));
+INSERT INTO @NguyenLieu VALUES
 (N'thit_ba_chi',  N'Thịt ba chỉ heo',      N'Thịt',           N'g'),
 (N'thit_heo_xay', N'Thịt heo xay',         N'Thịt',           N'g'),
 (N'thit_bo',      N'Thịt bò thăn',         N'Thịt',           N'g'),
@@ -53,7 +54,9 @@ INSERT INTO Ingredients (IngredientId, Name, [Group], Unit) VALUES
 (N'tuong_den',    N'Tương đen',            N'Gia vị',         N'g');
 
 -- 2. CÔNG THỨC: ImageAsset là đường dẫn ảnh, trùng tên với RecipeId
-INSERT INTO Recipes (RecipeId, Name, Category, CookTimeMinutes, Servings, Difficulty, Description, ImageAsset) VALUES
+DECLARE @Mon TABLE (RecipeId nvarchar(80) PRIMARY KEY, Name nvarchar(150), Category nvarchar(50), CookTimeMinutes int, Servings int,
+    Difficulty nvarchar(20), Description nvarchar(500), ImageAsset nvarchar(100));
+INSERT INTO @Mon VALUES
 (N'thit_kho_trung',         N'Thịt kho trứng',          N'Món kho',   105, 4, N'Trung bình', N'Thịt ba chỉ kho mềm với trứng và nước dừa, món quen thuộc ngày Tết miền Nam.', N'images/thit_kho_trung.jpg'),
 (N'ga_kho_sa',              N'Gà kho sả',               N'Món kho',   55, 4, N'Dễ',         N'Gà kho đậm vị với sả, ớt và nghệ, ăn cùng cơm trắng.',                        N'images/ga_kho_sa.jpg'),
 (N'canh_chua_ca_loc',       N'Canh chua cá lóc',        N'Món canh',  40, 4, N'Trung bình', N'Canh vị chua của me, ngọt của thơm và cá, thơm mùi ngò om.',                  N'images/canh_chua_ca_loc.jpg'),
@@ -67,7 +70,8 @@ INSERT INTO Recipes (RecipeId, Name, Category, CookTimeMinutes, Servings, Diffic
 
 -- 3. ĐỊNH LƯỢNG: mỗi dòng là "món này cần bao nhiêu nguyên liệu này", tính cho đủ số Servings
 -- Không ghi đơn vị ở đây vì đơn vị đã nằm trong bảng Ingredients
-INSERT INTO RecipeIngredients (RecipeId, IngredientId, Quantity) VALUES
+DECLARE @DinhLuong TABLE (RecipeId nvarchar(80), IngredientId nvarchar(64), Quantity decimal(10,2), PRIMARY KEY (RecipeId, IngredientId));
+INSERT INTO @DinhLuong VALUES
 (N'thit_kho_trung', N'thit_ba_chi', 600), (N'thit_kho_trung', N'trung_ga', 6),
 (N'thit_kho_trung', N'nuoc_dua', 700),    (N'thit_kho_trung', N'nuoc_mam', 60),
 (N'thit_kho_trung', N'duong', 30),        (N'thit_kho_trung', N'hanh_tim', 20),
@@ -129,7 +133,8 @@ INSERT INTO RecipeIngredients (RecipeId, IngredientId, Quantity) VALUES
 
 -- 4. CÁC BƯỚC NẤU: StepOrder chạy 1, 2, 3... trong từng món
 -- Không lặp lại định lượng trong lời văn, để đổi khẩu phần không bị lệch với bảng trên
-INSERT INTO RecipeSteps (RecipeId, StepOrder, Content) VALUES
+DECLARE @Buoc TABLE (RecipeId nvarchar(80), StepOrder int, Content nvarchar(2000), PRIMARY KEY (RecipeId, StepOrder));
+INSERT INTO @Buoc VALUES
 (N'thit_kho_trung', 1, N'Rửa sạch thịt, cắt miếng vuông khoảng 4 cm. Băm hành tím và tỏi.'),
 (N'thit_kho_trung', 2, N'Ướp thịt với nước mắm, một nửa đường, hành tím, tỏi và tiêu trong 20 phút.'),
 (N'thit_kho_trung', 3, N'Luộc trứng 10 phút, ngâm nước lạnh rồi bóc vỏ.'),
@@ -195,5 +200,29 @@ INSERT INTO RecipeSteps (RecipeId, StepOrder, Content) VALUES
 (N'goi_cuon', 5, N'Gấp hai mép bánh tráng vào rồi cuộn chặt tay.'),
 (N'goi_cuon', 6, N'Băm tỏi, phi thơm với dầu ăn, cho tương đen và đường vào khuấy đều, rắc đậu phộng làm nước chấm.');
 
+-- 5. GHI VÀO DATABASE: chỉ thêm thứ còn thiếu, không sửa và không xóa thứ đã có, nên chạy lại nhiều lần được
+-- Cùng mã nguyên liệu mà khác đơn vị thì định lượng sẽ sai, nên dừng lại để người nhập xem
+IF EXISTS (SELECT 1 FROM Ingredients i JOIN @NguyenLieu n ON n.IngredientId = i.IngredientId WHERE n.Unit <> i.Unit)
+BEGIN
+    SELECT i.IngredientId, i.Unit AS DonViTrongDatabase, n.Unit AS DonViTrongFile
+    FROM Ingredients i JOIN @NguyenLieu n ON n.IngredientId = i.IngredientId WHERE n.Unit <> i.Unit;
+    THROW 50001, N'Có nguyên liệu trùng mã nhưng khác đơn vị, chưa thêm gì. Xem bảng kết quả.', 1;
+END
+
+INSERT INTO Ingredients (IngredientId, Name, [Group], Unit)
+SELECT * FROM @NguyenLieu n WHERE NOT EXISTS (SELECT 1 FROM Ingredients i WHERE i.IngredientId = n.IngredientId);
+DECLARE @ThemNguyenLieu int = @@ROWCOUNT;
+
+INSERT INTO Recipes (RecipeId, Name, Category, CookTimeMinutes, Servings, Difficulty, Description, ImageAsset)
+SELECT * FROM @Mon m WHERE NOT EXISTS (SELECT 1 FROM Recipes r WHERE r.RecipeId = m.RecipeId);
+DECLARE @ThemMon int = @@ROWCOUNT;
+
+-- Món đã có nguyên liệu hay bước nấu thì để nguyên, tránh trộn hai bản công thức vào nhau
+INSERT INTO RecipeIngredients (RecipeId, IngredientId, Quantity)
+SELECT * FROM @DinhLuong d WHERE NOT EXISTS (SELECT 1 FROM RecipeIngredients r WHERE r.RecipeId = d.RecipeId);
+
+INSERT INTO RecipeSteps (RecipeId, StepOrder, Content)
+SELECT * FROM @Buoc b WHERE NOT EXISTS (SELECT 1 FROM RecipeSteps r WHERE r.RecipeId = b.RecipeId);
+
 COMMIT TRANSACTION;
-PRINT N'Đã thêm xong dữ liệu món Việt.';
+PRINT CONCAT(N'Đã thêm ', @ThemMon, N' món, ', @ThemNguyenLieu, N' nguyên liệu. Thứ đã có sẵn thì giữ nguyên.');

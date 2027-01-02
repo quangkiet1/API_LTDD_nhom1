@@ -68,9 +68,13 @@ internal sealed partial class ApiChecks
         Check(water.GetProperty("requiredQuantity").GetDecimal() == 180 && water.GetProperty("missingQuantity").GetDecimal() == 80,
             "Shared water must be 100 + 80 = 180, missing 80.");
         Check(water.GetProperty("usedInRecipes").GetArrayLength() == 2, "Water is used in two recipes.");
-        Check(!check.GetProperty("canCook").GetBoolean() && check.GetProperty("enoughForPercent").GetInt32() == 55, "100/180 = 55%.");
+        Check(check.GetProperty("canCook").GetBoolean() && check.GetProperty("enoughForPercent").GetInt32() == 100, "The fridge covers the 100 ml main need.");
         var broth = water.GetProperty("substitutes")[0];
-        Check(broth.GetProperty("requiredQuantity").GetDecimal() == 90 && !broth.GetProperty("isEnough").GetBoolean(), "180 ml water = 90 ml broth.");
+        Check(broth.GetProperty("requiredQuantity").GetDecimal() == 40 && !broth.GetProperty("isEnough").GetBoolean(), "Only the optional 80 ml can be replaced by 40 ml broth.");
+        await SetStockAsync(a, Water, 50);
+        var half50 = await ExpectAsync("main ingredient is short", 200, HttpMethod.Post, "/api/recipes/check-many", Meal(), a);
+        Check(!half50.GetProperty("canCook").GetBoolean() && half50.GetProperty("enoughForPercent").GetInt32() == 50, "50/100 = 50%.");
+        await SetStockAsync(a, Water, 100);
         Check(Find(check.GetProperty("ingredients"), "ingredientId", Chili).GetProperty("isOptional").GetBoolean(), "Chili is optional.");
 
         await ExpectAsync("add missing to shopping", 200, HttpMethod.Post, "/api/shopping/from-meal", Meal(), a);
@@ -149,9 +153,8 @@ internal sealed partial class ApiChecks
         string Item(string recipe, string ingredient) => $"{url}/recipes/{recipe}/ingredients/{ingredient}";
         await ExpectAsync("cannot start unprepared", 409, HttpMethod.Post, url + "/start", session: a);
         await ExpectAsync("cannot finish a task before start", 409, HttpMethod.Put, url + "/tasks/1/done", session: a);
-        var noRice = await ExpectAsync("skip a main ingredient", 200, HttpMethod.Put, Item(Recipe, Rice), new { isSkipped = true }, a);
-        Check(noRice.GetProperty("warnings").GetArrayLength() == 1, "Skipping a main ingredient must warn.");
-        await ExpectAsync("use the main ingredient again", 200, HttpMethod.Put, Item(Recipe, Rice), new { isSkipped = false }, a);
+        var noRice = await ExpectAsync("cannot skip a main ingredient", 409, HttpMethod.Put, Item(Recipe, Rice), new { isSkipped = true }, a);
+        Check(noRice.GetProperty("code").GetString() == "main_ingredient_required", "Skipping a main ingredient must have its own code.");
         await ExpectAsync("skip optional chili", 200, HttpMethod.Put, Item(Soup, Chili), new { isSkipped = true }, a);
         await ExpectAsync("unknown substitute", 409, HttpMethod.Put, Item(Recipe, Rice), new { useIngredientId = Broth }, a);
         await ExpectAsync("unknown session ingredient", 404, HttpMethod.Put, Item(Recipe, Chili), new { isPrepared = true }, a);
@@ -178,7 +181,7 @@ internal sealed partial class ApiChecks
         var resumed = await ExpectAsync("resume current session", 200, HttpMethod.Get, "/api/cooking-sessions/current", session: a);
         Check(resumed.GetProperty("sessionId").GetGuid() == id, "Resume returned another session.");
 
-        decimal rice = 300;
+        Check(await StockAsync(a, Rice) == 0 && await StockAsync(a, Water) == 0 && await StockAsync(a, Broth) == 460, "Starting must take the ingredients out of the fridge.");
         foreach (var task in tasks)
         {
             var order = task.GetProperty("taskOrder").GetInt32();
@@ -194,8 +197,7 @@ internal sealed partial class ApiChecks
             await ExpectAsync($"repeat task {order}", 200, HttpMethod.Put, $"{url}/tasks/{order}/done", session: a);
             if (order == last)
             {
-                rice = await StockAsync(a, Rice);
-                Check(rice == 0 && await StockAsync(a, Water) == 0, "Finished dish must deduct its ingredients once.");
+                Check(await StockAsync(a, Rice) == 0 && await StockAsync(a, Water) == 0, "Finishing a dish must not deduct twice.");
             }
         }
         Check(await StockAsync(a, Broth) == 460, "Soup must deduct 40 ml of broth, exactly once.");

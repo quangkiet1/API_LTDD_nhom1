@@ -8,9 +8,9 @@ public sealed class SuggestionService(AppDbContext db, TimeProvider clock) : ISu
 {
     private const int SoonDays = 3;   // còn từ 3 ngày trở xuống là sắp hết hạn
 
-    // Gợi ý món từ đồ trong tủ. Nhận: tài khoản, số người (trống = khẩu phần gốc).
+    // Gợi ý món từ đồ trong tủ. Nhận: tài khoản, số người (trống = khẩu phần gốc), nguyên liệu không ăn được (exclude).
     // Trả: món nấu được đứng trước, rồi tới món thiếu ít, ưu tiên món dùng đồ sắp hết hạn.
-    public async Task<List<RecipeSuggestionDto>> GetAsync(Guid userId, int? servings, CancellationToken cancellationToken)
+    public async Task<List<RecipeSuggestionDto>> GetAsync(Guid userId, int? servings, string[]? exclude, CancellationToken cancellationToken)
     {
         var today = FridgeStock.Today(clock);
         var stock = await FridgeStock.LoadAsync(db, userId, today, cancellationToken);
@@ -29,17 +29,22 @@ public sealed class SuggestionService(AppDbContext db, TimeProvider clock) : ISu
             .Select(i => new { i.RecipeId, i.IngredientId, i.Ingredient.Name, i.Ingredient.Unit, i.Quantity, i.IsOptional })
             .ToListAsync(cancellationToken)).ToLookup(i => i.RecipeId, StringComparer.OrdinalIgnoreCase);
 
-        return recipes.Where(r => ingredients[r.Recipe.RecipeId].Any()).Select(r =>
+        bool Avoid(string id) => exclude?.Any(e => string.Equals(e?.Trim(), id, StringComparison.OrdinalIgnoreCase)) == true;
+        // Không ăn được thành phần chính thì bỏ hẳn món đó, chỉ là đồ phụ thì vẫn gợi ý
+        return recipes.Where(r => ingredients[r.Recipe.RecipeId].Any(i => !Avoid(i.IngredientId)) &&
+            !ingredients[r.Recipe.RecipeId].Any(i => !i.IsOptional && Avoid(i.IngredientId))).Select(r =>
         {
             var people = servings ?? r.Recipe.Servings;
-            var needs = ingredients[r.Recipe.RecipeId].ToList();
+            var needs = ingredients[r.Recipe.RecipeId].Where(i => !Avoid(i.IngredientId)).ToList();
             var missing = needs.Select(i => new MissingIngredientDto(i.IngredientId, i.Name, i.Unit,
                     MealService.Scale(i.Quantity, (decimal)people / r.Recipe.Servings) - stock.Usable(i.IngredientId), i.IsOptional))
                 .Where(m => m.MissingQuantity > 0).OrderBy(m => m.IsOptional).ThenBy(m => m.Name).ToList();
             return new RecipeSuggestionDto(r.Recipe.RecipeId, r.Recipe.Name, r.Recipe.Category, r.Recipe.CookTimeMinutes, people,
                 r.Recipe.ImageAsset, r.HasTiming, r.IsFavorite, missing.Count == 0, missing.All(m => m.IsOptional),
                 (needs.Count - missing.Count) * 100 / needs.Count, missing,
-                needs.Where(i => soon.Contains(i.IngredientId)).Select(i => i.Name).ToList());
+                needs.Where(i => soon.Contains(i.IngredientId)).Select(i => i.Name).ToList(),
+                ingredients[r.Recipe.RecipeId].Where(i => Avoid(i.IngredientId)).Select(i => i.IngredientId)
+                    .Concat(missing.Where(m => m.IsOptional).Select(m => m.IngredientId)).ToList());
         })
         .OrderByDescending(s => s.CanCook).ThenBy(s => s.Missing.Count(m => !m.IsOptional))
         .ThenByDescending(s => s.ExpiringSoon.Count).ThenBy(s => s.Missing.Count).ThenBy(s => s.Name).ToList();

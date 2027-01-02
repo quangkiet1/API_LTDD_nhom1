@@ -13,7 +13,7 @@ Người dùng: sinh viên ở trọ, người mới tập nấu, có 1–2 bế
 5. App **so tủ**. Thiếu thì chọn bỏ ra, thay thế hoặc đi chợ.
 6. **Soạn đồ**, tick từng thứ. Tick đủ mới bật bếp được.
 7. **Nấu**: làm theo việc trên màn hình, thấy đúng dấu hiệu thì bấm "Xong". App không tự sang bước khác.
-8. Xong món nào, app **tự trừ tủ** món đó và ghi vào lịch sử.
+8. Lúc bật bếp, app **lấy đồ khỏi tủ và giữ riêng cho từng món**. Nấu xong thì ghi vào lịch sử, hủy thì trả lại tủ.
 
 **Nên chọn kiểu nấu nào?** Mâm canh chua 4 người và rau muống 3 người:
 
@@ -64,13 +64,12 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 **API phía sau:** `PUT .../ingredients/{ingredientId}` với `isSkipped` hoặc `useIngredientId`.
 
 ### TH7. Người ăn dị ứng cá
-**Cách dùng:** Bỏ tick cá lóc. App nhắc: "Cá lóc là thành phần chính của Canh chua cá lóc, bỏ ra thì món sẽ khác vị gốc." Đồng ý thì:
-- Mất luôn 3 bước của cá: sơ chế, thả cá, nấu cá chín. Không câu nào còn nhắc cá, cũng không đòi muối chà cá.
-- Lịch xếp lại: riêng món canh nấu nhanh từ 53 phút còn 33 phút.
-- **Công thức gốc không đổi.** Lần sau mở món vẫn đủ cá.
+**Cách dùng:** Ở Trang chủ bấm "Không ăn được", chọn cá lóc. Canh chua cá lóc biến mất khỏi gợi ý, vì cá là thành phần chính. Món nào chỉ dùng thứ đó làm đồ phụ thì vẫn còn, app tự bỏ nó ra.
 
-**Lưu ý:** app **không** tự biết ai dị ứng gì, người nấu phải tự bỏ ra.
-**API phía sau:** `skipIngredientIds`. Cá không bị tính thiếu, không vào danh sách đi chợ, không bị trừ.
+**Cố bỏ cá trong canh chua thì sao?** App không cho: "Cá lóc là thành phần chính, thiếu thì không còn là Canh chua cá lóc. Hãy đi chợ hoặc chọn món khác."
+
+**Lưu ý:** app **không** nhớ ai dị ứng gì, mỗi lần tìm món phải chọn lại.
+**API phía sau:** `GET /api/recipes/suggestions?exclude=ca_loc`. Bỏ thành phần chính trả 409 `main_ingredient_required`.
 
 ### TH8. Không hiểu "lửa vừa", "cắt khúc", "nêm 30 ml"
 **App làm gì:**
@@ -113,19 +112,25 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 **Một người có việc bận:** bấm "Tôi bận" phía người đó, việc của họ trong lúc ấy chuyển sang người còn lại, không phải tắt bếp.
 **API phía sau:** `POST /api/cooking-sessions` với `cooks: 2`, việc của từng người nằm trong `guide.cooks`.
 
+### TH16. Đang nấu thì có người lấy đồ trong tủ
+**Chuyện:** Lan đang nấu canh chua. Bạn cùng phòng mở app bấm "Đã nấu" món khác cũng cần nước mắm.
+**App làm gì:** Nước mắm của nồi canh đã được lấy khỏi tủ lúc bật bếp. Món kia chỉ thấy phần còn lại, không đủ thì báo thiếu. Nồi canh không bị ảnh hưởng.
+**Lan hủy giữa chừng:** món đã xong thì coi như đã dùng. Món chưa xong thì đồ quay về tủ, giữ đúng hạn dùng.
+**API phía sau:** `POST .../start` giữ đồ, `POST .../cancel` trả lại. Tủ lạnh hiện phần đang giữ ở `heldQuantity`.
+
 ## 3. App báo lỗi thì làm gì
 
 | App báo | Làm gì |
 |---|---|
 | Còn ... nguyên liệu chưa soạn | Tick nốt, hoặc bỏ ra thứ không dùng |
-| Tủ không đủ nguyên liệu | Đi chợ, bỏ ra, thay thế (đồ phụ), hoặc giảm số người |
+| Tủ không đủ: Hành lá thiếu 6 g | Đi chợ, bỏ ra hoặc thay thế (đồ phụ), hoặc giảm số người |
 | Đang có một buổi nấu chưa xong | Nấu tiếp hoặc hủy buổi đó |
 | Món ... chưa có số liệu thời gian | Xem công thức rồi bấm "Đã nấu" sau khi nấu |
-| ... là thành phần chính, thay thứ khác là thành món khác | Đi chợ, bỏ ra, hoặc đổi món |
+| ... là thành phần chính | Đi chợ hoặc đổi món |
 | Món này còn bước trước chưa làm | Làm theo đúng thứ tự trên màn hình |
 | Nguyên liệu này đã có trong tủ | Sửa số lượng ở tủ, không thêm mới |
 
-Hủy giữa chừng: món đã nấu xong vẫn bị trừ tủ, món chưa xong thì không trừ.
+Hủy giữa chừng: món đã xong thì coi như đã dùng đồ, món chưa xong thì đồ về lại tủ.
 
 ## 4. Kịch bản demo cho thầy (khoảng 5 phút)
 
@@ -154,7 +159,7 @@ dotnet ef database update
 foreach ($f in "1_mon_viet","2_ca_bop_kho","3_quy_chuan","4_demo_canh_chua_rau_muong","kiem_tra") { sqlcmd -S "localhost\SQLEXPRESS" -E -b -f 65001 -d BepCoSanDb -i "DuLieu\$f.sql" }
 ```
 
-Cột `SoLoi` ở cuối phải toàn số 0. Nếu máy đã nạp file 1 và 2 rồi thì hai file đó báo trùng khóa và không thêm gì, chạy tiếp file 3 và 4.
+Cột `SoLoi` ở cuối phải toàn số 0. Chạy lại nhiều lần được, thứ đã có thì giữ nguyên.
 
 Mỗi lần demo:
 

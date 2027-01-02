@@ -34,10 +34,10 @@ Mở app: gọi `GET /api/cooking-sessions/current`. Có thì vào thẳng màn 
 | 🔒 `GET /api/cooking-sessions/current` | Buổi nấu đang dở |
 | 🔒 `GET /api/cooking-sessions/{id}` | Xem buổi nấu |
 | 🔒 `PUT .../{id}/recipes/{recipeId}/ingredients/{ingredientId}` | Soạn, bỏ qua, thay thế |
-| 🔒 `POST .../{id}/start` | Bật bếp |
+| 🔒 `POST .../{id}/start` | Bật bếp, lấy đồ khỏi tủ và giữ cho từng món |
 | 🔒 `PUT .../{id}/tasks/{order}/done` | Xong một việc |
 | 🔒 `POST .../{id}/busy` | Tôi đang bận, `{"minutes": 10}` |
-| 🔒 `POST .../{id}/cancel` | Hủy |
+| 🔒 `POST .../{id}/cancel` | Hủy, trả đồ của món chưa xong về tủ |
 
 Mọi API của buổi nấu trả về **toàn bộ** buổi nấu, nên Flutter chỉ cần một model và thay state bằng kết quả mới nhất.
 
@@ -52,10 +52,12 @@ Mọi API của buổi nấu trả về **toàn bộ** buổi nấu, nên Flutte
 | Trường | Nghĩa |
 |---|---|
 | `isEnough` | Đủ hết |
-| `canCook` | Chỉ thiếu thành phần phụ (ớt, hành), bỏ qua là nấu được |
-| `warnings[]` | Câu nhắc khi người dùng bỏ thành phần chính |
-| `enoughForPercent` | Tủ đủ cho bao nhiêu % khẩu phần, chưa tính đồ thay thế. Dùng để gợi ý giảm số người |
-| `ingredients[]` | `requiredQuantity`, `availableQuantity`, `missingQuantity`, `expiredQuantity`, `isOptional`, `usedInRecipes`, `substitutes[]` |
+| `canCook` | Đủ mọi thành phần chính, chỉ thiếu đồ phụ (ớt, hành), bỏ ra là nấu được |
+| `enoughForPercent` | Thành phần chính trong tủ đủ cho bao nhiêu % khẩu phần. Dùng để gợi ý giảm số người |
+| `ingredients[]` | `requiredQuantity`, `availableQuantity`, `missingQuantity`, `expiredQuantity`, `isOptional`, `usedInRecipes`, `optionalInRecipeIds`, `substitutes[]` |
+
+- `optionalInRecipeIds`: thứ này là đồ phụ ở những món nào, tức là chỉ bỏ hoặc thay được ở các món đó.
+- `substitutes[]` chỉ tính cho phần đồ phụ, và đã trừ phần mà chính mâm này cần. Ví dụ tủ có 15 ml nước mắm, rau đã cần 10 thì chỉ còn 5 để thay dầu hào.
 
 ## 4. Tạo buổi nấu
 
@@ -110,12 +112,14 @@ Gửi trường nào thì đổi trường đó:
 {"useIngredientId":"nuoc_mam"}
 ```
 
-- Bỏ được cả thành phần chính. Khi đó `warnings` của buổi nấu có câu nhắc. Không bỏ hết nguyên liệu của một món được.
+- Chỉ bỏ được thành phần phụ. Bỏ thành phần chính trả 409 `main_ingredient_required`.
 - Đổi `isSkipped` thì backend **xếp lịch lại**, `tasks` và `totalMinutes` đổi theo. Công thức gốc không đổi.
 - `isUnused = true`: không bỏ, nhưng bước dùng nó đã mất theo đồ khác. Không cần tick, không bị trừ tủ.
 - Chỉ thay được **thành phần phụ**. Thay thành phần chính trả 409 `substitute_not_allowed`.
 - Chỉ thay được bằng mã có trong `substitutes` của `check-many`. Gửi lại mã gốc để bỏ thay thế. Đổi xong phải tick lại.
 - `isEnough = false` nghĩa là tủ không đủ cho tổng các món.
+
+**Giữ đồ:** đang soạn thì tủ chưa bị đụng tới. Bấm bật bếp thì đồ rời khỏi tủ, `heldQuantity` của từng món ghi phần đang giữ. Từ lúc đó việc khác dùng tủ cũng không lấy được phần này. Xong món thì `heldQuantity` về 0, hủy thì đồ của món chưa xong về lại tủ. Nhớ tải lại tủ lạnh sau khi bật bếp và sau khi hủy.
 
 ## 6. Lúc đang nấu
 
@@ -158,8 +162,8 @@ Một người nấu thì các trường đầu là đủ. Hai người thì dù
 | 409 | `recipe_timing_missing` | Món chưa có số liệu thời gian |
 | 409 | `schedule_not_found` | Không xếp được để các món xong cùng lúc |
 | 409 | `session_active` | Đang có buổi nấu chưa xong |
-| 409 | `not_prepared`, `insufficient_ingredients` | Chưa soạn đủ, hoặc tủ không đủ |
-| 409 | `all_ingredients_skipped`, `substitute_not_allowed` | Không được bỏ hết, không được thay |
+| 409 | `not_prepared`, `insufficient_ingredients` | Chưa soạn đủ, hoặc tủ không đủ. `message` ghi thiếu gì, bao nhiêu |
+| 409 | `main_ingredient_required`, `all_ingredients_skipped`, `substitute_not_allowed` | Không được bỏ thành phần chính, không được bỏ hết, không được thay |
 | 409 | `step_out_of_order`, `session_status` | Sai thứ tự bước, sai trạng thái |
 | 503 | `inventory_busy` | Thử lại |
 

@@ -74,7 +74,13 @@ INSERT INTO @Doi VALUES   -- đồ khô mỗi loại nặng nhẹ khác nhau
 (N'me', N'muong_canh', 20), (N'tuong_den', N'muong_ca_phe', 6), (N'tuong_den', N'muong_canh', 18),
 (N'dau_phong', N'muong_canh', 10), (N'com_nguoi', N'chen', 200),
 (N'toi', N'tep', 5), (N'hanh_tim', N'cu', 10), (N'hanh_tay', N'cu', 200), (N'sa', N'cay', 20), (N'lap_xuong', N'cay', 50),
-(N'hanh_la', N'nhanh', 5), (N'rau_ngo', N'nhanh', 5), (N'dau_bap', N'qua', 15), (N'kho_qua', N'qua', 200), (N'banh_trang', N'cai', 10);
+(N'hanh_la', N'cay', 15), (N'rau_ngo', N'nhanh', 5), (N'dau_bap', N'qua', 15), (N'kho_qua', N'qua', 200), (N'banh_trang', N'cai', 10);
+-- Hành lá đổi từ nhánh sang cây: 1 cây có khoảng 3 nhánh. Món nào đã chọn nhánh thì chuyển sang cây, số gam giữ nguyên
+INSERT INTO IngredientMeasures (IngredientId, MeasureId, BaseQuantity)
+SELECT N'hanh_la', N'cay', 15 WHERE EXISTS (SELECT 1 FROM Ingredients WHERE IngredientId = N'hanh_la')
+  AND NOT EXISTS (SELECT 1 FROM IngredientMeasures WHERE IngredientId = N'hanh_la' AND MeasureId = N'cay');
+UPDATE RecipeIngredients SET MeasureId = N'cay' WHERE IngredientId = N'hanh_la' AND MeasureId = N'nhanh';
+DELETE FROM IngredientMeasures WHERE IngredientId = N'hanh_la' AND MeasureId = N'nhanh';
 UPDATE m SET BaseQuantity = d.BaseQuantity
 FROM IngredientMeasures m JOIN @Doi d ON d.IngredientId = m.IngredientId AND d.MeasureId = m.MeasureId;
 INSERT INTO IngredientMeasures (IngredientId, MeasureId, BaseQuantity)

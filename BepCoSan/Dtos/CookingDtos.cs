@@ -11,8 +11,8 @@ public sealed record CookRecipeRequest
     public List<string>? SkipIngredientIds { get; init; }   // nguyên liệu không dùng, không trừ tủ
 }
 
-/// <summary>Xác nhận thành công hoặc bản phát lại của lần xác nhận đã lưu.</summary>
-public sealed record CookedResponse(Guid RequestId, string RecipeId, DateTimeOffset CookedAt, bool IsReplay);
+/// <summary>Xác nhận thành công hoặc bản phát lại của lần xác nhận đã lưu. NotUsed: đồ phụ tủ không đủ nên không trừ.</summary>
+public sealed record CookedResponse(Guid RequestId, string RecipeId, DateTimeOffset CookedAt, bool IsReplay, List<string> NotUsed);
 
 /// <summary>Lỗi nấu có kết quả đối chiếu đầy đủ, bao gồm định lượng còn thiếu.</summary>
 public sealed record CookingConflictResponse(string Code, string Message, RecipeCheckResponse Check);

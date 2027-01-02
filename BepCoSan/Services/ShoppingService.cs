@@ -68,15 +68,7 @@ public sealed class ShoppingService(AppDbContext db, TimeProvider clock) : IShop
             fridge = new FridgeItem { UserId = userId, IngredientId = shopping.IngredientId };
             db.FridgeItems.Add(fridge);
         }
-        // Đồ cũ đã hết hạn thì bỏ, không cộng chung với đồ mới mua
-        var discarded = FridgeStock.IsExpired(fridge.NearestExpiryDate, FridgeStock.Today(clock)) ? fridge.Quantity : 0;
-        fridge.Quantity -= discarded;
-        if (fridge.Quantity == 0) fridge.NearestExpiryDate = request.ExpiryDate;
-        else if (request.ExpiryDate is not null && !(fridge.NearestExpiryDate < request.ExpiryDate)) fridge.NearestExpiryDate = request.ExpiryDate;
-        if (fridge.Quantity + quantity > QuantityRules.Maximum)
-            throw new InventoryException(409, "quantity_limit", "Tổng tồn vượt giới hạn số lượng.");
-        fridge.Quantity += quantity;
-        fridge.UpdatedAt = DateTimeOffset.UtcNow;
+        var discarded = FridgeStock.Add(fridge, quantity, request.ExpiryDate, FridgeStock.Today(clock));
         // Mua chưa đủ thì giữ lại phần còn thiếu
         var remaining = request.KeepRemaining ? Math.Max(0, shopping.Quantity - quantity) : 0;
         if (remaining > 0)

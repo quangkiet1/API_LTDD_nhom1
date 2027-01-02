@@ -161,6 +161,13 @@ namespace BepCoSan.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<DateOnly?>("HeldExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("HeldQuantity")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<bool>("IsPrepared")
                         .HasColumnType("bit");
 

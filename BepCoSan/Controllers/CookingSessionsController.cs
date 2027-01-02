@@ -55,7 +55,7 @@ public class CookingSessionsController(ICookingSessionService sessions) : Contro
     }
 
     [HttpPost("{id:guid}/start")]
-    [EndpointSummary("Bật bếp. Chỉ được khi đã soạn đủ")]
+    [EndpointSummary("Bật bếp: lấy đồ khỏi tủ, chia cho từng món. Chỉ được khi đã soạn đủ")]
     [ProducesResponseType(409)]
     public async Task<IActionResult> Start(Guid id, CancellationToken cancellationToken)
     {
@@ -65,7 +65,7 @@ public class CookingSessionsController(ICookingSessionService sessions) : Contro
     }
 
     [HttpPut("{id:guid}/tasks/{taskOrder:int}/done")]
-    [EndpointSummary("Xong một việc. Xong việc cuối của món thì trừ tủ món đó")]
+    [EndpointSummary("Xong một việc. Xong việc cuối của món thì phần đồ giữ cho món đó coi như đã dùng")]
     [ProducesResponseType(409)]
     public async Task<IActionResult> CompleteTask(Guid id, int taskOrder, CancellationToken cancellationToken)
     {
@@ -86,7 +86,7 @@ public class CookingSessionsController(ICookingSessionService sessions) : Contro
     }
 
     [HttpPost("{id:guid}/cancel")]
-    [EndpointSummary("Hủy buổi nấu. Món nào đã xong thì vẫn giữ phần đã trừ tủ")]
+    [EndpointSummary("Hủy buổi nấu. Món chưa xong thì trả đồ lại tủ")]
     [ProducesResponseType(409)]
     public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
     {

@@ -15,8 +15,10 @@ Các route dưới đây đều cần `Authorization: Bearer <accessToken>`. Use
 GET fridge trả ví dụ:
 
 ```json
-[{"ingredientId":"trung_ga","name":"Trứng gà","unit":"quả","quantity":2,"nearestExpiryDate":null}]
+[{"ingredientId":"trung_ga","name":"Trứng gà","unit":"quả","quantity":2,"nearestExpiryDate":null,"heldQuantity":0}]
 ```
+
+`heldQuantity` là phần đã lấy ra cho buổi nấu đang dở, **không** nằm trong `quantity`. Chỉ có ở GET.
 
 POST trả cùng cấu trúc một object. Số lượng POST/PUT phải >0, <=99999999.99, tối đa 2 chữ số thập phân. PUT thay thế số lượng và hạn dùng, không cộng dồn. POST trùng trả 409 và không đổi tồn. Xóa mục không tồn tại trả 404. `nearestExpiryDate` là `YYYY-MM-DD` hoặc `null`; không gửi trường này trong PUT cũng tương đương null.
 

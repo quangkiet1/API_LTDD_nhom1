@@ -39,7 +39,7 @@ public sealed record BusyRequest
 public sealed record SessionRecipeDto(string RecipeId, string Name, string? ImageAsset, int Servings, DateTimeOffset? FinishedAt);
 
 public sealed record SessionIngredientDto(string RecipeId, string IngredientId, string UsedIngredientId, string Name,
-    string Unit, decimal Quantity, bool IsOptional, bool IsSkipped, bool IsUnused, bool IsPrepared, bool IsEnough, EasyAmountDto EasyAmount);
+    string Unit, decimal Quantity, bool IsOptional, bool IsSkipped, bool IsUnused, bool IsPrepared, bool IsEnough, decimal HeldQuantity, EasyAmountDto EasyAmount);   // HeldQuantity: đã lấy khỏi tủ để dành cho món này
 
 public sealed record SessionTaskDto(int TaskOrder, string RecipeId, string RecipeName, int StepOrder,
     string? Title, string Content, List<StepActionDto> Actions, int Cook,
@@ -60,4 +60,4 @@ public sealed record CookGuideDto(int Cook, int? CurrentTaskOrder, int? NextTask
 public sealed record CookingSessionResponse(Guid SessionId, string Status, string Mode, bool Together, int Burners, int Cooks,
     int TotalMinutes, int DelayMinutes, DateTimeOffset ServerTime, DateTimeOffset? StartedAt, DateTimeOffset? ExpectedFinishAt,
     DateTimeOffset? FinishedAt, List<SessionRecipeDto> Recipes, List<SessionIngredientDto> Ingredients,
-    List<SessionTaskDto> Tasks, List<string> Warnings, SessionGuideDto? Guide);
+    List<SessionTaskDto> Tasks, SessionGuideDto? Guide);

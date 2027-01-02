@@ -26,6 +26,11 @@ public class CookingSessionIngredient
     public bool IsUnused { get; set; }   // không bỏ, nhưng việc dùng nó đã mất theo đồ khác. Ví dụ bỏ cá thì không cần muối chà cá
     public bool IsPrepared { get; set; }
 
+    [Precision(10, 2)]
+    public decimal HeldQuantity { get; set; }   // đã lấy khỏi tủ để dành cho món này. Nấu xong hoặc hủy thì về 0
+
+    public DateOnly? HeldExpiryDate { get; set; }   // hạn của phần đang giữ, để lúc hủy trả lại đúng hạn
+
     [NotMapped]
     public bool IsNeeded => !IsSkipped && !IsUnused;
 

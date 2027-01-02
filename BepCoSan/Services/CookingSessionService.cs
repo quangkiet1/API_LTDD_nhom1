@@ -10,7 +10,11 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
     // Tạo buổi nấu. Nhận: các món, nhanh/chậm, xen kẽ hay từng món, số bếp. Trả: buổi nấu đã xếp lịch.
     public async Task<CookingSessionResponse> CreateAsync(Guid userId, CreateCookingSessionRequest request, CancellationToken cancellationToken)
     {
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: false, cancellationToken);
+        if (await db.CookingSessions.AnyAsync(s => s.UserId == userId &&
+                (s.Status == SessionStatus.Preparing || s.Status == SessionStatus.Cooking), cancellationToken))
+            throw new InventoryException(409, "session_active", "Bạn đang có một buổi nấu chưa xong. Hãy tiếp tục hoặc hủy buổi đó.");
+
         var needs = await meals.GetNeedsAsync(userId, request.Recipes, cancellationToken);
         var recipeIds = needs.Select(n => n.RecipeId).Distinct().ToList();
         var session = new CookingSession
@@ -29,10 +33,6 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             }).ToList()
         };
         session.Tasks = await PlanAsync(session, cancellationToken);
-
-        if (await db.CookingSessions.AnyAsync(s => s.UserId == userId &&
-                (s.Status == SessionStatus.Preparing || s.Status == SessionStatus.Cooking), cancellationToken))
-            throw new InventoryException(409, "session_active", "Bạn đang có một buổi nấu chưa xong. Hãy tiếp tục hoặc hủy buổi đó.");
 
         db.CookingSessions.Add(session);
         await db.SaveChangesAsync(cancellationToken);
@@ -69,7 +69,7 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         }
 
         // Nhanh hay chậm khác nhau thế nào là do bảng CookingModeSettings quyết định
-        var plan = CookingScheduler.Plan(dishes, session.Together, session.Burners, session.Cooks, setting.PrepFirst, setting.RestMinutes)
+        var plan = CookingScheduler.Plan(dishes, session.Together, session.Burners, session.Cooks, setting.PrepFirst, setting.RestMinutes, cancellationToken)
             ?? throw new InventoryException(409, "schedule_not_found",
                 "Không xếp được lịch để các món xong cùng lúc. Hãy chọn nấu từng món, thêm bếp hoặc bớt món.");
         session.TotalMinutes = plan.Max(s => s.End);
@@ -105,7 +105,7 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
     public async Task<CookingSessionResponse> UpdateIngredientAsync(Guid userId, Guid sessionId, string recipeId, string ingredientId,
         UpdateSessionIngredientRequest request, CancellationToken cancellationToken)
     {
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: false, cancellationToken);
         var session = await FindAsync(userId, sessionId, SessionStatus.Preparing, cancellationToken);
         var item = session.Ingredients.SingleOrDefault(i => Same(i.RecipeId, recipeId.Trim()) && Same(i.IngredientId, ingredientId.Trim()))
             ?? throw new InventoryException(404, "session_ingredient_not_found", "Nguyên liệu không có trong buổi nấu này.");
@@ -113,7 +113,8 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         if (request.UseIngredientId is not null)
             await ChangeUsedIngredientAsync(session, item, request.UseIngredientId.Trim(), cancellationToken);
 
-        // Bỏ được cả thành phần chính, phần trả về sẽ kèm lời nhắc
+        if (request.IsSkipped == true && !await IsOptionalAsync(item, cancellationToken))
+            throw MealService.MainRequired(item.Ingredient.Name, session.Recipes.Single(r => r.RecipeId == item.RecipeId).Recipe.Name);
         var skipChanged = request.IsSkipped is not null && request.IsSkipped != item.IsSkipped;
         item.IsSkipped = request.IsSkipped ?? item.IsSkipped;
         if (session.Ingredients.Where(i => i.RecipeId == item.RecipeId).All(i => i.IsSkipped))
@@ -129,10 +130,14 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
     // Bỏ hoặc lấy lại nguyên liệu thì có bước mất đi hoặc hiện lại, nên xếp lịch lại từ đầu
     private async Task ReplaceTasksAsync(CookingSession session, CancellationToken cancellationToken)
     {
+        var tasks = await PlanAsync(session, cancellationToken);
         await db.CookingTasks.Where(t => t.SessionId == session.SessionId).ExecuteDeleteAsync(cancellationToken);
         foreach (var task in session.Tasks.ToList()) db.Entry(task).State = EntityState.Detached;
-        db.CookingTasks.AddRange(await PlanAsync(session, cancellationToken));
+        db.CookingTasks.AddRange(tasks);
     }
+
+    private Task<bool> IsOptionalAsync(CookingSessionIngredient item, CancellationToken cancellationToken) =>
+        db.RecipeIngredients.AnyAsync(i => i.RecipeId == item.RecipeId && i.IngredientId == item.IngredientId && i.IsOptional, cancellationToken);
 
     // Đổi sang nguyên liệu thay thế và tính lại số lượng. Chỉ thay được thành phần phụ
     private async Task ChangeUsedIngredientAsync(CookingSession session, CookingSessionIngredient item, string useId, CancellationToken cancellationToken)
@@ -140,7 +145,7 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         var ratio = 1m;
         if (!Same(useId, item.IngredientId))
         {
-            if (!await db.RecipeIngredients.AnyAsync(i => i.RecipeId == item.RecipeId && i.IngredientId == item.IngredientId && i.IsOptional, cancellationToken))
+            if (!await IsOptionalAsync(item, cancellationToken))
                 throw new InventoryException(409, "substitute_not_allowed",
                     $"{item.Ingredient.Name} là thành phần chính, thay thứ khác là thành món khác. Hãy đi chợ hoặc đổi món.");
             var substitute = await db.IngredientSubstitutes.AsNoTracking()
@@ -158,10 +163,10 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         item.IsPrepared = false;
     }
 
-    // Bật bếp. Báo lỗi nếu chưa soạn đủ hoặc tủ không đủ.
+    // Bật bếp: lấy đồ khỏi tủ, chia cho từng món. Báo lỗi nếu chưa soạn đủ hoặc tủ không đủ.
     public async Task<CookingSessionResponse> StartAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
     {
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: true, cancellationToken);
         var session = await FindAsync(userId, sessionId, SessionStatus.Preparing, cancellationToken);
 
         var notReady = session.Ingredients.Count(i => i.IsNeeded && !i.IsPrepared);
@@ -171,6 +176,7 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         if (missing.Count > 0)
             throw new InventoryException(409, "insufficient_ingredients", $"Tủ không đủ: {string.Join(", ", missing.Values)}.");
 
+        await HoldAsync(session, cancellationToken);
         session.Status = SessionStatus.Cooking;
         session.StartedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
@@ -178,14 +184,54 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         return await GetAsync(userId, sessionId, cancellationToken);
     }
 
+    // Lấy đồ khỏi tủ và ghi vào từng món. Nhờ vậy việc khác dùng tủ trong lúc nấu cũng không đụng tới phần này
+    private async Task HoldAsync(CookingSession session, CancellationToken cancellationToken)
+    {
+        var fridge = await FridgeRowsAsync(session, cancellationToken);
+        foreach (var item in session.Ingredients.Where(i => i.IsNeeded))
+        {
+            var row = fridge[item.UsedIngredientId];
+            row.Quantity -= item.Quantity;
+            row.UpdatedAt = clock.GetUtcNow();
+            item.HeldQuantity = item.Quantity;
+            item.HeldExpiryDate = row.NearestExpiryDate;
+        }
+    }
+
+    // Trả phần đang giữ của các món chưa xong về tủ
+    private async Task ReturnHeldAsync(CookingSession session, CancellationToken cancellationToken)
+    {
+        var today = FridgeStock.Today(clock);
+        var fridge = await FridgeRowsAsync(session, cancellationToken);
+        foreach (var item in session.Ingredients.Where(i => i.HeldQuantity > 0))
+        {
+            if (!fridge.TryGetValue(item.UsedIngredientId, out var row))
+            {
+                row = new FridgeItem { UserId = session.UserId, IngredientId = item.UsedIngredientId };
+                db.FridgeItems.Add(fridge[item.UsedIngredientId] = row);
+            }
+            // Phần giữ đã hết hạn mà tủ có đồ mới thì không trộn vào
+            if (row.Quantity == 0 || !FridgeStock.IsExpired(item.HeldExpiryDate, today))
+                FridgeStock.Add(row, Math.Min(item.HeldQuantity, QuantityRules.Maximum - row.Quantity), item.HeldExpiryDate, today);
+            item.HeldQuantity = 0;
+        }
+    }
+
+    private async Task<Dictionary<string, FridgeItem>> FridgeRowsAsync(CookingSession session, CancellationToken cancellationToken)
+    {
+        var ids = session.Ingredients.Select(i => i.UsedIngredientId).Distinct().ToList();
+        return await db.FridgeItems.Where(f => f.UserId == session.UserId && ids.Contains(f.IngredientId))
+            .ToDictionaryAsync(f => f.IngredientId, StringComparer.OrdinalIgnoreCase, cancellationToken);
+    }
+
     // Xong một việc. Nhận: số thứ tự việc. Trả: buổi nấu kèm việc làm tiếp theo.
     public async Task<CookingSessionResponse> CompleteTaskAsync(Guid userId, Guid sessionId, int taskOrder, CancellationToken cancellationToken)
     {
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: false, cancellationToken);
         var session = await LoadAsync(userId, sessionId, cancellationToken);
         var task = session.Tasks.SingleOrDefault(t => t.TaskOrder == taskOrder)
             ?? throw new InventoryException(404, "task_not_found", "Việc này không có trong lịch.");
-        if (task.DoneAt is null)   // đã xong rồi thì bấm lại không trừ tủ lần nữa
+        if (task.DoneAt is null)   // đã xong rồi thì bấm lại không tính lần nữa
         {
             RequireStatus(session, SessionStatus.Cooking);
             if (CookingGuide.StepsBefore(ToGuideTasks(session), ToGuideTasks(session).Single(t => t.TaskOrder == taskOrder)).Any(t => t.DoneAt is null))
@@ -196,7 +242,7 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             task.DoneAt = now;
             session.BusyUntil = null;
             if (session.Tasks.Where(t => t.RecipeId == task.RecipeId).All(t => t.DoneAt is not null))
-                await FinishRecipeAsync(session, task.RecipeId, now, cancellationToken);
+                FinishRecipe(session, task.RecipeId, now);
             if (session.Recipes.All(r => r.FinishedAt is not null))
             {
                 session.Status = SessionStatus.Done;
@@ -218,25 +264,17 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         else if (!burnerUsed && session.Cooks == 1) session.DelayMinutes += (int)Math.Ceiling(late);
     }
 
-    // Món xong thì trừ nguyên liệu trong tủ, thấp nhất là 0
-    private async Task FinishRecipeAsync(CookingSession session, string recipeId, DateTimeOffset now, CancellationToken cancellationToken)
+    // Món xong thì phần đang giữ cho món đó coi như đã dùng hết
+    private static void FinishRecipe(CookingSession session, string recipeId, DateTimeOffset now)
     {
-        var used = session.Ingredients.Where(i => i.RecipeId == recipeId && i.IsNeeded)
-            .GroupBy(i => i.UsedIngredientId).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
-        var ids = used.Keys.ToList();
-        var items = await db.FridgeItems.Where(f => f.UserId == session.UserId && ids.Contains(f.IngredientId)).ToListAsync(cancellationToken);
-        foreach (var item in items)
-        {
-            item.Quantity = Math.Max(0, item.Quantity - used[item.IngredientId]);
-            item.UpdatedAt = now;
-        }
+        foreach (var item in session.Ingredients.Where(i => i.RecipeId == recipeId)) item.HeldQuantity = 0;
         session.Recipes.Single(r => r.RecipeId == recipeId).FinishedAt = now;
     }
 
     // Người nấu báo bận. Nhận: số phút bận, ai bận (null = tất cả). Trả: buổi nấu kèm nồi nào phải tắt bếp.
     public async Task<CookingSessionResponse> BusyAsync(Guid userId, Guid sessionId, int minutes, int? cook, CancellationToken cancellationToken)
     {
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: false, cancellationToken);
         var session = await FindAsync(userId, sessionId, SessionStatus.Cooking, cancellationToken);
         if (cook > session.Cooks)
             throw new InventoryException(400, "cook_not_found", "Buổi nấu này chỉ có một người nấu.");
@@ -258,13 +296,14 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         return await GetAsync(userId, sessionId, cancellationToken);
     }
 
-    // Hủy buổi nấu
+    // Hủy buổi nấu. Món đã xong thì thôi, món chưa xong thì trả đồ lại tủ
     public async Task<CookingSessionResponse> CancelAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
     {
-        await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: true, cancellationToken);
         var session = await LoadAsync(userId, sessionId, cancellationToken);
         if (session.Status == SessionStatus.Done)
             throw new InventoryException(409, "session_status", "Buổi nấu đã xong, không hủy được.");
+        await ReturnHeldAsync(session, cancellationToken);
         session.Status = SessionStatus.Cancelled;
         session.FinishedAt ??= clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
@@ -299,13 +338,14 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             .SingleOrDefaultAsync(s => s.SessionId == sessionId && s.UserId == userId, cancellationToken)
         ?? throw new InventoryException(404, "session_not_found", "Buổi nấu không tồn tại.");
 
-    // Trả các nguyên liệu mà tủ không đủ (mã, tên)
+    // Trả các nguyên liệu mà tủ không đủ (mã, câu báo thiếu bao nhiêu)
     private async Task<Dictionary<string, string>> FindMissingAsync(Guid userId, List<CookingSessionIngredient> ingredients, CancellationToken cancellationToken)
     {
         var fridge = await FridgeStock.LoadAsync(db, userId, FridgeStock.Today(clock), cancellationToken);
         return ingredients.Where(i => i.IsNeeded).GroupBy(i => i.UsedIngredientId)
-            .Where(g => fridge.Usable(g.Key) < g.Sum(i => i.Quantity))
-            .ToDictionary(g => g.Key, g => g.First().UsedIngredient.Name);
+            .Select(g => (Item: g.First().UsedIngredient, Missing: g.Sum(i => i.Quantity) - fridge.Usable(g.Key)))
+            .Where(g => g.Missing > 0)
+            .ToDictionary(g => g.Item.IngredientId, g => $"{g.Item.Name} thiếu {g.Missing:0.##} {g.Item.Unit}");
     }
 
     // Đổi dữ liệu database sang dạng CookingGuide dùng
@@ -331,8 +371,8 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             measures[i.UsedIngredientId], Same(i.UsedIngredientId, i.IngredientId)
                 ? details.FirstOrDefault(d => d.RecipeId == i.RecipeId && Same(d.IngredientId, i.IngredientId))?.MeasureId : null);
 
-        var open = session.Ingredients.Where(i => session.Recipes.Single(r => r.RecipeId == i.RecipeId).FinishedAt is null).ToList();
-        var missing = await FindMissingAsync(userId, open, cancellationToken);
+        // Bật bếp rồi thì đồ đã được giữ riêng, không cần so với tủ nữa
+        var missing = session.Status == SessionStatus.Preparing ? await FindMissingAsync(userId, session.Ingredients, cancellationToken) : [];
 
         var texts = session.Tasks.ToDictionary(t => t.TaskOrder, t => WriteStep(session, t));
 
@@ -343,7 +383,7 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             session.Ingredients.OrderBy(i => i.RecipeId).ThenBy(i => i.UsedIngredient.Name)
                 .Select(i => new SessionIngredientDto(i.RecipeId, i.IngredientId, i.UsedIngredientId, i.UsedIngredient.Name, i.UsedIngredient.Unit,
                     i.Quantity, optional.Contains((i.RecipeId, i.IngredientId)), i.IsSkipped, i.IsUnused, i.IsPrepared,
-                    !open.Contains(i) || !missing.ContainsKey(i.UsedIngredientId), Easy(i, i.Quantity))).ToList(),
+                    !i.IsNeeded || !missing.ContainsKey(i.UsedIngredientId), i.HeldQuantity, Easy(i, i.Quantity))).ToList(),
             session.Tasks.OrderBy(t => t.TaskOrder).Select(t => new SessionTaskDto(t.TaskOrder, t.RecipeId, names[t.RecipeId], t.StepOrder,
                 texts[t.TaskOrder].Title, texts[t.TaskOrder].Content, texts[t.TaskOrder].Actions, t.Cook, t.StartMinute, t.ActiveMinutes, t.WaitMinutes, t.Burner,
                 t.Step.Heat is { } h ? new HeatLevelDto(h.Level, h.Name, h.WaterSign, h.FlameSign, h.UseFor, h.ImageAsset) : null,
@@ -355,8 +395,6 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
                         x.IngredientId is null ? null : FindItem(session, t.RecipeId, x.IngredientId)?.UsedIngredient.Name ?? x.Ingredient?.Name)).ToList(),
                 StepIngredients(session, t, Easy),
                 session.StartedAt?.AddMinutes(session.DelayMinutes + t.StartMinute), t.DoneAt)).ToList(),
-            session.Ingredients.Where(i => i.IsSkipped && !optional.Contains((i.RecipeId, i.IngredientId)))
-                .Select(i => MealService.SkipWarning(i.Ingredient.Name, names[i.RecipeId])).ToList(),
             session.Status == SessionStatus.Cooking ? BuildGuide(session, names, texts, now) : null);
     }
 
