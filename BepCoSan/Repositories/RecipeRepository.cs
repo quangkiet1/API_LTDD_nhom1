@@ -70,6 +70,8 @@ public class RecipeRepository : IRecipeRepository
                 s.HoldMinutes,
                 s.Heat == null ? null : new HeatLevelDto(s.Heat.Level, s.Heat.Name, s.Heat.WaterSign, s.Heat.FlameSign, s.Heat.UseFor, s.Heat.ImageAsset),
                 s.DoneSign,
+                s.RemindEvery,
+                s.RemindText,
                 s.CanOverlapPrevious,
                 s.ScalesWithServings,
                 s.Techniques.OrderBy(t => t.SortOrder)

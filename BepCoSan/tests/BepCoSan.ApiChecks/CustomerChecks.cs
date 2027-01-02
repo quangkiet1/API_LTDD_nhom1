@@ -100,6 +100,7 @@ internal sealed partial class ApiChecks
         await HoldCasesAsync(await RegisterAsync());
         await OptionalCasesAsync(await RegisterAsync());
         await TwoCookCasesAsync(await RegisterAsync());
+        await PotCasesAsync(await RegisterAsync(), b);
         await MeasureCasesAsync(a);
         await TimeCasesAsync(await RegisterAsync());
         await HistoryCasesAsync(await RegisterAsync());

@@ -53,6 +53,8 @@ public record RecipeStepDto(
     int? HoldMinutes,
     HeatLevelDto? Heat,
     string? DoneSign,
+    int? RemindEvery,            // trong lúc chờ, cứ mấy phút thì nhắc một lần
+    string? RemindText,          // nhắc làm gì: lật cá, hớt bọt...
     bool CanOverlapPrevious,
     bool ScalesWithServings,
     List<StepTechniqueDto> Techniques,

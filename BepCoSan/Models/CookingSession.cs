@@ -28,6 +28,7 @@ public class CookingSession
     public int DelayMinutes { get; set; }   // đang trễ bao nhiêu phút so với lịch
 
     public DateTimeOffset? BusyUntil { get; set; }   // khác null khi người nấu báo bận
+    public int BusyDelay { get; set; }   // lần bận này làm lịch lùi mấy phút, để về sớm thì kéo lịch lại
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? StartedAt { get; set; }

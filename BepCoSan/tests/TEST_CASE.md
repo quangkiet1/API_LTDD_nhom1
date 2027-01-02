@@ -1,8 +1,8 @@
 # Test case các chức năng của khách
 
-File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 21:39.
+File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 22:59.
 
-**Đạt 105/105 ca.**
+**Đạt 119/119 ca.**
 
 Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://localhost:5080`
 
@@ -91,6 +91,20 @@ Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://loc
 | NN04 | Hai người nấu từ đầu tới cuối, mỗi người bấm theo việc của mình | Xong, người này có lúc phải đợi người kia, trừ cá 600 g | done, có lúc đợi: True, trừ 600 g | Đạt |
 | NN05 | Hai người nấu, người 1 bận 20 phút | Người 2 làm thay, không phải tắt bếp | HTTP 200, người 2 làm hết việc trong 20 phút tới: True, phải tắt bếp: False | Đạt |
 | NN06 | Một người nấu mà báo người số 2 bận | HTTP 400, cook_not_found | HTTP 400, cook_not_found | Đạt |
+| CN01 | Kho cá (2 phút tay, 18 phút chờ) mà quên bấm Xong | Sau 5 phút hỏi lại, sau 60 phút báo quá giờ | 1 phút: không có nồi, 5 phút: confirm, 60 phút: overdue | Đạt |
+| CN02 | Nhớ ra, bấm Xong kèm "xong từ 10 phút trước" | Còn 8 phút, không phải đợi lại 18 phút | Còn 8 phút | Đạt |
+| CN03 | Khai xong từ 200 phút trước, trong khi việc mới giao 12 phút. Khai số âm | Tính từ lúc giao việc, còn 6 phút. Số âm: HTTP 400 | Còn 6 phút, HTTP 400 | Đạt |
+| CN04 | Kho được 2 phút thì bận 30 phút, về trễ 1 phút | Báo tắt bếp. Về thì bật lại, nấu thêm 16 phút, chưa giao việc tắt bếp | turn_off, về: off thiếu 16 phút, bật lại: còn 16 phút, đủ giờ: việc 3 | Đạt |
+| CN05 | Báo bận 30 phút nhưng 5 phút sau đã về | Nấu thêm 16 phút, lịch lùi ít hơn lúc báo bận | Còn 16 phút, trễ 13 → 4 phút | Đạt |
+| CN06 | Bận 5 phút, nồi còn chịu được | Không phải tắt bếp, hết giờ bận thì tự chạy tiếp | cooking, sau 18 phút: ready, việc 3 | Đạt |
+| CN07 | Đang bật bếp dở, chưa bấm Xong, thì bận 40 phút | Vẫn báo tắt bếp. Về thì giao lại đúng việc đó, không báo nhầm là quá giờ | turn_off, off, về: việc 2, không có nồi | Đạt |
+| CN08 | Đủ 18 phút mà cá còn hồng, bấm nấu thêm 3 phút | Đếm lại 3 phút, giờ ăn lùi theo, hết 3 phút mới giao việc tắt bếp | Còn 3 phút, trễ 1 → 4 phút, sau đó: ready | Đạt |
+| CN09 | Nấu thêm sai cách: 0 phút, việc không trên bếp, việc chưa bấm Xong, việc không có, bếp đang tắt, người khác bấm | 400, 409, 409, 404, 409, 404 | 400, 409, 409, 404, 409, 404 | Đạt |
+| CN10 | Kho 18 phút, lật cá một lần | Nhắc đúng 1 lần ở phút 9, có chữ "Lật cá một lần." | 1 lần, phút 9, sau đó còn 0 | Đạt |
+| CN11 | Tắt bếp 20 phút rồi bật lại, giờ nhắc lật cá | Đang tắt thì không nhắc. Bật lại thì nhắc sau 7 phút | Đang tắt: 0 lời nhắc, bật lại: phút 7 | Đạt |
+| CN12 | Ninh 65 phút, hớt bọt mỗi 15 phút | Nhắc 4 lần: phút 15, 30, 45, 60 | Phút 15, 30, 45, 60 | Đạt |
+| CN13 | Thêm món: nhắc muộn hơn giờ chờ, có số phút mà không ghi nhắc gì, có chữ mà không có số phút | Cả ba HTTP 400 | 400, 400, 400 | Đạt |
+| CN14 | Nấu mâm 2 món đúng theo hướng dẫn từ đầu tới cuối, xem từng phút | Xong, không lần nào báo quá giờ hay hỏi lại | done sau 67 phút, báo nhầm 0 lần  | Đạt |
 | DV01 | Canh chua ghi gia vị bằng muỗng | Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép | Mắm 3 muỗng canh, đường 2½ muỗng canh, muối 1 muỗng cà phê, tỏi 2 tép | Đạt |
 | DV02 | Bước nêm canh chua, cho trước 2 phần | Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê | Mắm 2 muỗng canh, đường 1 muỗng canh và 2 muỗng cà phê | Đạt |
 | DV03 | Mọi lượng trong 11 món đổi sang muỗng, vá lệch bao nhiêu | Không quá 25%, lệch quá 5% phải ghi "khoảng" | 73 dòng, lệch nhiều nhất 17% | Đạt |

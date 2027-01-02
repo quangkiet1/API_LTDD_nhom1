@@ -102,6 +102,9 @@ namespace BepCoSan.Migrations
                     b.Property<int>("Burners")
                         .HasColumnType("int");
 
+                    b.Property<int>("BusyDelay")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset?>("BusyUntil")
                         .HasColumnType("datetimeoffset");
 
@@ -239,6 +242,12 @@ namespace BepCoSan.Migrations
                     b.Property<DateTimeOffset?>("DoneAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("HeatOffAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ReadyAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("RecipeId")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -247,8 +256,14 @@ namespace BepCoSan.Migrations
                     b.Property<int>("StartMinute")
                         .HasColumnType("int");
 
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<int>("StepOrder")
                         .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("WaitFrom")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<int>("WaitMinutes")
                         .HasColumnType("int");
@@ -549,6 +564,13 @@ namespace BepCoSan.Migrations
 
                     b.Property<int?>("HoldMinutes")
                         .HasColumnType("int");
+
+                    b.Property<int?>("RemindEvery")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RemindText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<bool>("ScalesWithServings")
                         .HasColumnType("bit");

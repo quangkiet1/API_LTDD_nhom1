@@ -80,7 +80,13 @@ UNION ALL
 SELECT N'19. Việc nhỏ nhắc tới nguyên liệu không có trong món', COUNT(*)
 FROM RecipeStepActions a CROSS APPLY STRING_SPLIT(a.Content, N'{') p
 CROSS APPLY STRING_SPLIT(CASE WHEN CHARINDEX(N'}', p.value) > 0 THEN LEFT(p.value, CHARINDEX(N'}', p.value) - 1) ELSE N'' END, N',') m
-WHERE TRIM(m.value) <> N'' AND NOT EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = a.RecipeId AND i.IngredientId = TRIM(m.value));
+WHERE TRIM(m.value) <> N'' AND NOT EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = a.RecipeId AND i.IngredientId = TRIM(m.value))
+UNION ALL
+SELECT N'20. Lúc chờ phải lật, đảo, hớt bọt mà chưa có giờ nhắc, hoặc giờ nhắc sai', COUNT(*)
+FROM RecipeSteps s WHERE s.RecipeId NOT LIKE N'user[_]%' AND ((s.RemindEvery IS NULL AND s.WaitMinutes > 0
+      AND EXISTS (SELECT 1 FROM RecipeStepActions a WHERE a.RecipeId = s.RecipeId AND a.StepOrder = s.StepOrder
+          AND (a.Content LIKE N'%lật%một lần%' OR a.Content LIKE N'%đảo%một lần%' OR a.Content LIKE N'%vài lần%' OR a.Content LIKE N'%thỉnh thoảng%' OR a.Content LIKE N'%nghiêng nồi%')))
+   OR s.RemindEvery < 1 OR s.RemindEvery >= s.WaitMinutes OR (s.RemindEvery IS NULL AND s.RemindText IS NOT NULL) OR (s.RemindEvery IS NOT NULL AND s.RemindText IS NULL));
 
 -- Tổng quan từng món
 SELECT r.RecipeId, r.Name, r.Servings,

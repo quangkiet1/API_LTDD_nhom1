@@ -37,6 +37,8 @@ Mở app: gọi `GET /api/cooking-sessions/current`. Có thì vào thẳng màn 
 | 🔒 `POST .../{id}/start` | Bật bếp, lấy đồ khỏi tủ và giữ cho từng món |
 | 🔒 `PUT .../{id}/tasks/{order}/done` | Xong một việc |
 | 🔒 `POST .../{id}/busy` | Tôi đang bận, `{"minutes": 10}` |
+| 🔒 `POST .../{id}/back` | Tôi về rồi, đã bật lại bếp |
+| 🔒 `POST .../{id}/tasks/{order}/more-time` | Chưa chín, nấu thêm, `{"minutes": 3}` |
 | 🔒 `POST .../{id}/cancel` | Hủy, trả đồ của món chưa xong về tủ |
 
 Mọi API của buổi nấu trả về **toàn bộ** buổi nấu, nên Flutter chỉ cần một model và thay state bằng kết quả mới nhất.
@@ -131,6 +133,8 @@ Gửi trường nào thì đổi trường đó:
 | `nextTaskOrder`, `nextAt` | Việc tiếp theo và giờ bắt đầu |
 | `message` | Câu hiện sẵn cho người dùng |
 | `pots[]` | Các nồi đang trên bếp, nồi gấp nhất đứng đầu |
+| `reminders[]` | Giờ phải lật, đảo, hớt bọt trong lúc chờ: `at`, `text`, `recipeName`, `burner` |
+| `needsReturn` | `true` thì hiện nút **Tôi về rồi** |
 | `cooks[]` | Việc của từng người: `cook`, `currentTaskOrder`, `nextTaskOrder`, `nextAt`, `waitingForTaskOrder`, `message` |
 
 Một người nấu thì các trường đầu là đủ. Hai người thì dùng `cooks[]`. `waitingForTaskOrder` khác null nghĩa là phải đợi người kia làm xong việc đó, chưa bấm được.
@@ -143,8 +147,24 @@ Một người nấu thì các trường đầu là đủ. Hai người thì dù
 |---|---|---|
 | `cooking` | Đang nấu, đếm ngược tới `readyAt` | Xanh |
 | `ready` | Tới lúc làm bước sau, trước `deadlineAt` | Vàng |
+| `confirm` | Việc đã giao lâu mà chưa bấm Xong, hỏi lại người nấu | Vàng |
 | `overdue` | Quá giờ | Đỏ |
-| `turn_off` | Người nấu bận lâu hơn mức nồi chịu được | Đỏ |
+| `turn_off` | Người nấu bận lâu hơn mức nồi chịu được, phải tắt bếp trước khi đi | Đỏ |
+| `off` | Bếp đang tắt, chờ người nấu về. `remainingMinutes` là bật lại thì nấu thêm mấy phút | Xám |
+
+Mỗi nồi còn có `taskOrder` (việc đang nằm trên bếp) và `nextTaskOrder` (việc sẽ bấm Xong tiếp theo). Câu hiện cho người dùng có sẵn ở `message`.
+
+**Nhắc lật, đảo:** đặt thông báo trên máy (`flutter_local_notifications`) theo `reminders[].at`. Mỗi lần nhận dữ liệu mới thì hủy thông báo cũ rồi đặt lại, vì giờ có thể đã lùi.
+
+**Quên bấm Xong:** nồi ở `confirm` hoặc `overdue` mà `nextTaskOrder` chính là việc đang làm thì hỏi "Xong từ lúc nào?": vừa xong, 5 phút trước, 10 phút trước. Gửi `PUT .../tasks/{order}/done?minutesAgo=10`. Không gửi thì tính là vừa xong. Backend không tính sớm hơn lúc giao việc.
+
+**Tôi bận rồi về:**
+1. Gửi `busy`. Nồi nào `turn_off` thì hiện thật to để người nấu tắt bếp.
+2. Hết giờ bận hoặc về sớm: nồi thành `off`, `message` ghi "bật lại bếp, nấu thêm 16 phút".
+3. Người nấu bật bếp rồi bấm **Tôi về rồi** (`back`). Chưa bấm thì `currentTaskOrder` là null, app không giao việc mới.
+4. Nhìn nồi thấy đã chín sẵn thì bấm Xong `nextTaskOrder` luôn cũng được.
+
+**Chưa chín:** nút "Nấu thêm" gửi `more-time` với `taskOrder` của nồi, 1–60 phút. Chỉ dùng được khi nồi đang trên bếp, không thì trả 409 `pot_not_cooking`.
 
 **Đồng hồ:** không lưu "còn bao nhiêu giây". Lấy `readyAt` trừ giờ hiện tại. Giờ điện thoại có thể lệch, nên tính `lệch = serverTime - DateTime.now()` mỗi lần nhận dữ liệu rồi cộng vào.
 

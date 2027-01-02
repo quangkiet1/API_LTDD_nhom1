@@ -65,6 +65,12 @@ public sealed record SaveStepRequest
     [StringLength(200)]
     public string? DoneSign { get; init; }
 
+    [Range(1, 240)]
+    public int? RemindEvery { get; init; }   // trong lúc chờ, cứ mấy phút thì nhắc lật, đảo
+
+    [StringLength(200)]
+    public string? RemindText { get; init; }
+
     public bool CanOverlapPrevious { get; init; }
     public bool ScalesWithServings { get; init; }
 

@@ -179,6 +179,7 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         await HoldAsync(session, cancellationToken);
         session.Status = SessionStatus.Cooking;
         session.StartedAt = clock.GetUtcNow();
+        GiveTasks(session, session.StartedAt.Value);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(userId, sessionId, cancellationToken);
@@ -224,8 +225,8 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             .ToDictionaryAsync(f => f.IngredientId, StringComparer.OrdinalIgnoreCase, cancellationToken);
     }
 
-    // Xong một việc. Nhận: số thứ tự việc. Trả: buổi nấu kèm việc làm tiếp theo.
-    public async Task<CookingSessionResponse> CompleteTaskAsync(Guid userId, Guid sessionId, int taskOrder, CancellationToken cancellationToken)
+    // Xong một việc. Nhận: số thứ tự việc, đã xong từ mấy phút trước (0 = vừa xong). Trả: buổi nấu kèm việc làm tiếp theo.
+    public async Task<CookingSessionResponse> CompleteTaskAsync(Guid userId, Guid sessionId, int taskOrder, int minutesAgo, CancellationToken cancellationToken)
     {
         await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: false, cancellationToken);
         var session = await LoadAsync(userId, sessionId, cancellationToken);
@@ -238,9 +239,16 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
                 throw new InventoryException(409, "step_out_of_order", "Món này còn bước trước chưa làm.");
 
             var now = clock.GetUtcNow();
-            ShiftPlan(session, task, now);
-            task.DoneAt = now;
+            // Quên bấm thì tính giờ từ lúc làm xong thật, nhưng không sớm hơn lúc được giao việc
+            var doneAt = minutesAgo == 0 || task.StartedAt is null || task.StartedAt > now ? now
+                : CookingGuide.Later(now.AddMinutes(-minutesAgo), task.StartedAt.Value);
+            ShiftPlan(session, task, doneAt);
+            task.DoneAt = task.WaitFrom = doneAt;
+            task.ReadyAt = doneAt.AddMinutes(task.WaitMinutes);
+            task.HeatOffAt = null;
             session.BusyUntil = null;
+            session.BusyDelay = 0;
+            GiveTasks(session, now);
             if (session.Tasks.Where(t => t.RecipeId == task.RecipeId).All(t => t.DoneAt is not null))
                 FinishRecipe(session, task.RecipeId, now);
             if (session.Recipes.All(r => r.FinishedAt is not null))
@@ -264,6 +272,48 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         else if (!burnerUsed && session.Cooks == 1) session.DelayMinutes += (int)Math.Ceiling(late);
     }
 
+    // Ghi giờ giao việc tiếp theo cho từng người. Nhờ giờ này mà quên bấm "Xong" app vẫn biết
+    private static void GiveTasks(CookingSession session, DateTimeOffset now)
+    {
+        foreach (var task in session.Tasks.Where(t => t.DoneAt is null && t.StartedAt > now)) task.StartedAt = null;   // chưa tới giờ thì tính lại
+        var from = CookingGuide.Later(now, session.BusyUntil ?? now);
+        foreach (var cook in Enumerable.Range(1, session.Cooks))
+        {
+            var guide = CookingGuide.Choose(ToGuideTasks(session), from, null, cook);
+            if ((guide.CurrentTaskOrder ?? (guide.NextAt is null ? null : guide.NextTaskOrder)) is { } order)
+                session.Tasks.Single(t => t.TaskOrder == order).StartedAt ??= guide.NextAt ?? from;
+        }
+    }
+
+    // Giờ chín bị lùi thì bước sau của món đó cũng lùi
+    private static void WaitForPot(CookingSession session, CookingTask task)
+    {
+        var next = session.Tasks.Where(t => t.RecipeId == task.RecipeId && t.StepOrder > task.StepOrder).MinBy(t => t.StepOrder);
+        if (next is null || next.DoneAt is not null) return;
+        next.StartedAt = null;
+        var late = (task.ReadyAt!.Value - session.StartedAt!.Value.AddMinutes(session.DelayMinutes + next.StartMinute)).TotalMinutes;
+        if (late > 0) session.DelayMinutes += (int)Math.Ceiling(late);
+    }
+
+    // Chưa chín thì nấu thêm. Nhận: việc đang trên bếp, số phút. Trả: buổi nấu đã lùi giờ chín.
+    public async Task<CookingSessionResponse> MoreTimeAsync(Guid userId, Guid sessionId, int taskOrder, int minutes, CancellationToken cancellationToken)
+    {
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: false, cancellationToken);
+        var session = await FindAsync(userId, sessionId, SessionStatus.Cooking, cancellationToken);
+        var now = clock.GetUtcNow();
+        var task = session.Tasks.SingleOrDefault(t => t.TaskOrder == taskOrder)
+            ?? throw new InventoryException(404, "task_not_found", "Việc này không có trong lịch.");
+        if (task.DoneAt is null || task.HeatOffAt is not null || CookingGuide.Choose(ToGuideTasks(session), now, null).Pots.All(p => p.TaskOrder != taskOrder))
+            throw new InventoryException(409, "pot_not_cooking", "Việc này không có nồi nào đang nấu trên bếp.");
+
+        task.ReadyAt = CookingGuide.Later(now, task.ReadyAt ?? task.DoneAt.Value.AddMinutes(task.WaitMinutes)).AddMinutes(minutes);
+        WaitForPot(session, task);
+        GiveTasks(session, now);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await GetAsync(userId, sessionId, cancellationToken);
+    }
+
     // Món xong thì phần đang giữ cho món đó coi như đã dùng hết
     private static void FinishRecipe(CookingSession session, string recipeId, DateTimeOffset now)
     {
@@ -283,14 +333,51 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
             // Một người bận thì người kia làm thay các việc rơi vào lúc đó, không phải tắt bếp
             var until = (clock.GetUtcNow().AddMinutes(minutes) - session.StartedAt!.Value).TotalMinutes - session.DelayMinutes;
             foreach (var task in session.Tasks.Where(t => t.DoneAt is null && t.Cook == cook && t.StartMinute < until)) task.Cook = 3 - cook.Value;
+            GiveTasks(session, clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return await GetAsync(userId, sessionId, cancellationToken);
         }
-        session.BusyUntil = clock.GetUtcNow().AddMinutes(minutes);
+        var now = clock.GetUtcNow();
+        if (session.BusyUntil is null || session.BusyUntil <= now) session.BusyDelay = 0;
+        session.BusyUntil = now.AddMinutes(minutes);
+        // Ghi lại nồi nào phải tắt và tắt lúc nào, để lúc về biết còn thiếu mấy phút
+        foreach (var pot in CookingGuide.Choose(ToGuideTasks(session), now, session.BusyUntil).Pots.Where(p => p.State == "turn_off"))
+            session.Tasks.Single(t => t.TaskOrder == pot.TaskOrder).HeatOffAt ??= now;
+        foreach (var task in session.Tasks.Where(t => t.DoneAt is null && !(t.Step.HeatLevel > 0 && t.HeatOffAt is null))) task.StartedAt = null;
         var next = session.Tasks.Where(t => t.DoneAt is null).Min(t => t.StartMinute);
         var late = (session.BusyUntil.Value - session.StartedAt!.Value.AddMinutes(session.DelayMinutes + next)).TotalMinutes;
-        if (late > 0) session.DelayMinutes += (int)Math.Ceiling(late);
+        if (late > 0)
+        {
+            session.DelayMinutes += (int)Math.Ceiling(late);
+            session.BusyDelay += (int)Math.Ceiling(late);
+        }
+        GiveTasks(session, now);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return await GetAsync(userId, sessionId, cancellationToken);
+    }
+
+    // Người nấu về và đã bật lại bếp: đồng hồ các nồi chạy tiếp từ chỗ đã dừng. Về sớm thì kéo lịch lại.
+    public async Task<CookingSessionResponse> BackAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await InventoryTransaction.BeginSessionAsync(db, userId, withFridge: false, cancellationToken);
+        var session = await FindAsync(userId, sessionId, SessionStatus.Cooking, cancellationToken);
+        var now = clock.GetUtcNow();
+        if (session.BusyUntil > now)
+            session.DelayMinutes -= Math.Min(session.BusyDelay, (int)(session.BusyUntil.Value - now).TotalMinutes);
+        session.BusyUntil = null;
+        session.BusyDelay = 0;
+        foreach (var task in session.Tasks.Where(t => t.HeatOffAt is not null))
+        {
+            var stopped = now - task.HeatOffAt!.Value;
+            task.HeatOffAt = null;
+            if (task.DoneAt is null) continue;
+            task.ReadyAt = (task.ReadyAt ?? task.DoneAt.Value.AddMinutes(task.WaitMinutes)) + stopped;
+            task.WaitFrom = (task.WaitFrom ?? task.DoneAt) + stopped;
+            WaitForPot(session, task);
+        }
+        GiveTasks(session, now);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return await GetAsync(userId, sessionId, cancellationToken);
@@ -352,7 +439,8 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
     private static List<GuideTask> ToGuideTasks(CookingSession session) => session.Tasks.OrderBy(t => t.TaskOrder)
         .Select(t => new GuideTask(t.TaskOrder, t.RecipeId, t.StepOrder, t.Step.CanOverlapPrevious,
             session.StartedAt!.Value.AddMinutes(session.DelayMinutes + t.StartMinute),
-            t.ActiveMinutes, t.WaitMinutes, t.Step.HoldMinutes ?? 0, t.Step.HeatLevel, t.Burner, t.DoneAt, t.Cook)).ToList();
+            t.ActiveMinutes, t.WaitMinutes, t.Step.HoldMinutes ?? 0, t.Step.HeatLevel, t.Burner, t.DoneAt, t.Cook,
+            t.StartedAt, t.ReadyAt, t.HeatOffAt)).ToList();
 
     // Trả toàn bộ buổi nấu để app hiển thị
     public async Task<CookingSessionResponse> GetAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
@@ -444,21 +532,46 @@ public sealed class CookingSessionService(AppDbContext db, IMealService meals, T
         var tasks = ToGuideTasks(session);
         string Say(int order) => $"{names[tasks.Single(t => t.TaskOrder == order).RecipeId]}: {texts[order].Title ?? texts[order].Content}";
         var guides = Enumerable.Range(1, session.Cooks).Select(cook => CookingGuide.Choose(tasks, now, session.BusyUntil, cook)).ToList();
+        var away = guides[0].Pots.Any(p => p.State == "off");
         var cooks = guides.Select((g, i) => new CookGuideDto(i + 1, g.CurrentTaskOrder, g.NextTaskOrder, g.NextAt, g.WaitingFor,
-            g.CurrentTaskOrder is { } current ? "Làm ngay - " + Say(current)
+            away ? "Bật lại bếp như hướng dẫn ở từng nồi, rồi bấm \"Tôi về rồi\"."
+            : g.CurrentTaskOrder is { } current ? "Làm ngay - " + Say(current)
             : g.WaitingFor is { } other ? $"Đợi người {2 - i} xong - {Say(other)}"
             : g.NextTaskOrder is { } next ? "Chờ. Việc tiếp theo - " + Say(next)
             : "Đã làm hết các việc.")).ToList();
         var (guide, message) = (guides[0], cooks[0].Message);
         return new(guide.CurrentTaskOrder, guide.NextTaskOrder, guide.NextAt, message,
-            guide.Pots.Select(p => new PotDto(p.Burner, p.RecipeId, names[p.RecipeId], p.Heat, p.ReadyAt, p.DeadlineAt, p.NextTaskOrder, p.State,
+            guide.Pots.Select(p => new PotDto(p.TaskOrder, p.RemainingMinutes, p.Burner, p.RecipeId, names[p.RecipeId], p.Heat, p.ReadyAt, p.DeadlineAt, p.NextTaskOrder, p.State,
                 $"Bếp {p.Burner} - {names[p.RecipeId]}: " + p.State switch
                 {
+                    "overdue" when p.NotPressed => "quá giờ mà chưa bấm Xong. Nhìn nồi ngay: làm xong rồi thì bấm Xong, chưa làm thì tắt bếp.",
+                    "confirm" => "làm xong bước này chưa? Xong thì bấm Xong để app canh giờ.",
+                    "off" when p.RemainingMinutes > 0 => $"bật lại bếp, nấu thêm {p.RemainingMinutes} phút.",
+                    "off" when p.NextTaskOrder is { } order && tasks.Single(t => t.TaskOrder == order).OnStove => "bật lại bếp rồi làm bước tiếp.",
+                    "off" => "đã đủ giờ, không cần bật lại.",
                     "overdue" => "quá giờ, tắt bếp ngay rồi kiểm tra.",
                     "turn_off" => "tắt bếp trước khi rời đi.",
                     "ready" => "tới lúc làm bước tiếp.",
                     _ => "đang nấu."
-                })).ToList(), cooks);
+                })).ToList(), cooks, Reminders(session, names, now), away || session.BusyUntil > now);
+    }
+
+    // Các lời nhắc lật, đảo, hớt bọt còn phải làm trong lúc chờ. App đặt chuông theo giờ này
+    private static List<ReminderDto> Reminders(CookingSession session, Dictionary<string, string> names, DateTimeOffset now)
+    {
+        var list = new List<ReminderDto>();
+        foreach (var task in session.Tasks.Where(t => t.DoneAt is not null && t.HeatOffAt is null && t.Step.RemindEvery > 0 && t.Step.WaitMinutes > 0))
+        {
+            if (session.Tasks.Where(t => t.RecipeId == task.RecipeId && t.StepOrder > task.StepOrder).MinBy(t => t.StepOrder)?.DoneAt is not null) continue;
+            // Nấu cho nhiều người mà chờ lâu hơn thì khoảng nhắc cũng dài theo
+            var every = Math.Max(1, (int)Math.Round(task.Step.RemindEvery!.Value * task.WaitMinutes / (double)task.Step.WaitMinutes!.Value));
+            for (var minute = every; minute < task.WaitMinutes; minute += every)
+            {
+                var at = (task.WaitFrom ?? task.DoneAt!.Value).AddMinutes(minute);
+                if (at >= now.AddMinutes(-1)) list.Add(new(task.TaskOrder, names[task.RecipeId], task.Burner, at, task.Step.RemindText ?? "Đảo nhẹ."));
+            }
+        }
+        return list.OrderBy(r => r.At).ToList();
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

@@ -104,8 +104,11 @@ Thanh dưới có 4 mục: **Trang chủ, Tủ lạnh, Đi chợ, Tài khoản**
 **M10. Nấu**: màn hình quan trọng nhất
 - [ ] Hiện **một việc**: tên món, tên bước `title`, các việc nhỏ trong `actions` (mỗi dòng một việc, kèm `doneSign`), hình lửa, hình kỹ thuật, lượng nguyên liệu, dấu hiệu xong.
 - [ ] Việc cần hiện là `guide.currentTaskOrder`. Null là đang chờ: hiện `message`, đếm ngược tới `nextAt`, và vẫn cho làm sớm `nextTaskOrder`.
-- [ ] Các nồi trong `guide.pots`, mỗi bếp một ô, có đếm ngược. Xanh `cooking`, vàng `ready`, đỏ `overdue` và `turn_off`.
+- [ ] Các nồi trong `guide.pots`, mỗi bếp một ô, có đếm ngược. Xanh `cooking`, vàng `ready` và `confirm`, đỏ `overdue` và `turn_off`, xám `off`.
 - [ ] Nút **Xong**, **Tôi bận** (1–60 phút), **Hủy** (hỏi lại trước khi hủy).
+- [ ] Nút **Nấu thêm** ở từng nồi: `POST .../tasks/{taskOrder}/more-time`. `guide.needsReturn` là true thì hiện nút **Tôi về rồi**: `POST .../back`.
+- [ ] Chuông nhắc lật, đảo theo `guide.reminders` (`flutter_local_notifications`). Nhận dữ liệu mới thì đặt lại chuông.
+- [ ] Nồi `confirm` hoặc `overdue` vì quên bấm: hỏi "Xong từ lúc nào?" rồi gửi `done?minutesAgo=...`.
 - [ ] `actions` rỗng (món khách tự viết) thì hiện `content`.
 - [ ] Hai người nấu: chia màn hình làm hai nửa theo `guide.cooks`, mỗi nửa một việc và một nút Xong. `waitingForTaskOrder` khác null thì hiện `message` "Đợi người kia xong...". "Tôi bận" gửi kèm `cook`.
 - [ ] **App không tự sang bước khác.** Việc làm bằng tay: người nấu bấm Xong. Việc đang nấu: hết giờ thì app kêu và hiện dấu hiệu chín, người nấu nhìn nồi rồi mới bấm.
@@ -237,7 +240,7 @@ final mon = await ApiClient.send('GET', 'recipes/suggestions?servings=4');
 
 ### `screens/cooking_screen.dart`: bản khung của màn hình nấu
 
-Mới có phần chạy đúng, chưa trang trí. Còn thiếu hình lửa, màu của nồi, nút Hủy và màn hình cho hai người nấu.
+Mới có phần chạy đúng, chưa trang trí. Còn thiếu hình lửa, màu của nồi, chuông nhắc, nút Hủy và màn hình cho hai người nấu.
 
 ```dart
 import 'dart:async';
@@ -290,7 +293,7 @@ class _CookingScreenState extends State<CookingScreen> with WidgetsBindingObserv
   void _moiGiay() {
     final guide = session['guide'];
     if (guide == null) return;
-    final moc = [guide['nextAt'], for (final p in guide['pots']) ...[p['readyAt'], p['deadlineAt']]];
+    final moc = [guide['nextAt'], for (final n in guide['reminders']) n['at'], for (final p in guide['pots']) ...[p['readyAt'], p['deadlineAt']]];
     final quaMoc = moc.whereType<String>().map(DateTime.parse)
         .any((m) => m.isAfter(lanGoiCuoi!) && !m.isAfter(gio));
     if (quaMoc) {
@@ -324,7 +327,17 @@ class _CookingScreenState extends State<CookingScreen> with WidgetsBindingObserv
     return Scaffold(
       appBar: AppBar(title: Text(viec?['recipeName'] ?? 'Đang nấu')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        for (final p in guide['pots']) Text('${p['message']} ${_conLai(p['readyAt'])}'),
+        for (final p in guide['pots']) ...[
+          Text('${p['message']} ${p['state'] == 'cooking' ? _conLai(p['readyAt']) : ''}'),
+          if (p['state'] == 'ready' || p['state'] == 'cooking')
+            TextButton(
+              onPressed: () => _goi('POST', '/tasks/${p['taskOrder']}/more-time', body: {'minutes': 3}),
+              child: const Text('Nấu thêm 3 phút'),
+            ),
+        ],
+        for (final n in guide['reminders']) Text('${n['recipeName']}: ${n['text']} ${_conLai(n['at'])}'),
+        if (guide['needsReturn'] == true)
+          ElevatedButton(onPressed: () => _goi('POST', '/back'), child: const Text('Tôi về rồi')),
         if (viec != null) ...[
           if (viec['title'] != null) Text(viec['title'], style: const TextStyle(fontSize: 24)),
           if ((viec['actions'] as List).isEmpty) Text(viec['content'], style: const TextStyle(fontSize: 20)),

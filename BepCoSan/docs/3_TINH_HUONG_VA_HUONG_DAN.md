@@ -83,7 +83,8 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 ### TH9. Đang nấu thì có việc gấp
 **Chuyện:** Nồi canh đang nấu cá thì có người gọi cửa, phải đi 20 phút.
 **Cách dùng:** Bấm "Tôi bận", chọn 20 phút. App báo: "Bếp 1 - Canh chua cá lóc: tắt bếp trước khi rời đi", rồi lùi các việc còn lại.
-**API phía sau:** `POST .../busy`.
+**Lúc về:** app ghi "bật lại bếp, nấu thêm 5 phút", đúng số phút còn thiếu. Bật bếp rồi bấm "Tôi về rồi".
+**API phía sau:** `POST .../busy`, rồi `POST .../back`.
 
 ### TH10. Lỡ tắt app giữa chừng
 **Cách dùng:** Mở lại app, màn hình nấu hiện ra đúng việc đang làm dở.
@@ -118,6 +119,16 @@ Mỗi tình huống có phần **API phía sau** để trả lời khi thầy h�
 **App làm gì:** Nước mắm của nồi canh đã được lấy khỏi tủ lúc bật bếp. Món kia chỉ thấy phần còn lại, không đủ thì báo thiếu. Nồi canh không bị ảnh hưởng.
 **Lan hủy giữa chừng:** món đã xong thì coi như đã dùng. Món chưa xong thì đồ quay về tủ, giữ đúng hạn dùng.
 **API phía sau:** `POST .../start` giữ đồ, `POST .../cancel` trả lại. Tủ lạnh hiện phần đang giữ ở `heldQuantity`.
+
+### TH17. Cá kho phải lật giữa chừng
+**Chuyện:** kho cá 18 phút, phải lật một lần.
+**App làm gì:** báo ở phút thứ 9 "Lật cá một lần thật nhẹ." Hết 18 phút mà cá còn hồng thì bấm "Nấu thêm 3 phút".
+**API phía sau:** giờ nhắc nằm trong `guide.reminders`, nấu thêm gọi `POST .../tasks/{taskOrder}/more-time`.
+
+### TH18. Quên bấm "Xong"
+**Chuyện:** đặt nồi trứng luộc lên bếp, Lan nghe điện thoại, quên bấm.
+**App làm gì:** sau 2 phút hỏi "làm xong bước này chưa?", tới phút 17 thì báo đỏ. Lan chọn "xong từ 10 phút trước", app không bắt đợi lại từ đầu.
+**API phía sau:** `PUT .../tasks/{taskOrder}/done?minutesAgo=10`.
 
 ## 3. App báo lỗi thì làm gì
 

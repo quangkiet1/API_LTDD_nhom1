@@ -123,6 +123,7 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
             ActiveSlow = s.ActiveSlow ?? (timed ? (int)Math.Ceiling(s.ActiveFast!.Value * 1.5) : null),
             WaitMinutes = s.WaitMinutes ?? (timed ? 0 : null),
             HoldMinutes = s.HoldMinutes ?? (timed ? (s.HeatLevel > 0 ? 5 : 60) : null),
+            RemindEvery = s.RemindEvery, RemindText = s.RemindText?.Trim(),
             CanOverlapPrevious = order > 1 && s.CanOverlapPrevious, ScalesWithServings = s.ScalesWithServings,
             Techniques = (s.Techniques ?? []).Select((t, i) => new RecipeStepTechnique
             {
@@ -165,6 +166,8 @@ public sealed class UserRecipeService(AppDbContext db, TimeProvider clock) : IUs
             throw Invalid("Trong một bước, mỗi nguyên liệu chỉ ghi một lần.");
         if (request.Steps.Any(s => s.ActiveSlow < s.ActiveFast))
             throw Invalid("Thời gian nấu chậm không được ít hơn nấu nhanh.");
+        if (request.Steps.Any(s => s.RemindEvery is null != string.IsNullOrWhiteSpace(s.RemindText) || s.RemindEvery >= (s.WaitMinutes ?? 0)))
+            throw Invalid("Lời nhắc phải có đủ số phút và việc cần làm, số phút phải ít hơn thời gian chờ.");
         if (stepIngredients.Any(i => i.Quantity is not null ? i.Percent is not null : i.MeasureId is not null))
             throw Invalid("Lượng của bước chỉ ghi một kiểu: phần trăm, hoặc số lượng kèm đơn vị.");
         return await KitchenMeasure.LoadAsync(db, ids, cancellationToken);

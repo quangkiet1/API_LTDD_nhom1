@@ -62,6 +62,7 @@ Có thứ không ăn được thì thêm `exclude`, nhiều thứ thì lặp l�
 ```
 
 - Mỗi bước chỉ bắt buộc `content`. Có `activeFast` ở mọi bước thì món xếp lịch được. Để trống `activeSlow`, `waitMinutes`, `holdMinutes` thì backend tự điền.
+- Lúc chờ phải lật, đảo thì thêm `remindEvery` (cứ mấy phút nhắc một lần, phải ít hơn `waitMinutes`) và `remindText` (nhắc làm gì). Có một thì phải có cả hai.
 - Chỉ chủ món nhìn thấy. `GET /api/recipes` và `GET /api/recipes/{id}` có thêm `isMine`, `isFavorite`; nhớ gửi token thì mới thấy món của mình.
 - Nguyên liệu phải có trong `GET /api/ingredients`. Chưa có API tải ảnh, nên `imageAsset` của món tự thêm là null.
 

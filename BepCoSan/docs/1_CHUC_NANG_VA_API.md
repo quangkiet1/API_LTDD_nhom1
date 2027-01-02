@@ -5,7 +5,7 @@ Cập nhật 02/01/2027, đối chiếu với nhánh `feature/nau-nhieu-mon`.
 **Một câu để nhớ:** app dạy nấu ăn, dắt tay người mới nấu một mâm cơm Việt từ đồ có sẵn trong tủ.
 
 - Backend: ASP.NET Core (.NET 10), Entity Framework Core, SQL Server.
-- Có **41 API chức năng** và 1 API kiểm tra server.
+- Có **43 API chức năng** và 1 API kiểm tra server.
 - Chỉ có **một loại người dùng là khách**, chưa có admin.
 - 🔒 = phải đăng nhập, gửi kèm `Authorization: Bearer <accessToken>`.
 
@@ -25,7 +25,7 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 | 8 | Thiếu đồ | Thiếu thành phần chính thì không nấu, phải đi chợ hoặc đổi món. Đồ phụ và gia vị nêm thì bỏ ra hoặc thay thế được. Bước nấu và lịch tự đổi theo |
 | 9 | Đi chợ | Mua xong tự vào tủ. Mua chưa đủ thì giữ lại phần còn thiếu |
 | 10 | Nấu theo hướng dẫn | 1–3 món, nhanh hoặc chậm, từng món hoặc xen kẽ, 1–2 bếp, **1–2 người nấu**. Mỗi người mỗi lúc chỉ một việc. Mỗi việc chia thành các việc nhỏ, có dấu hiệu để biết đã xong |
-| 11 | Canh nồi | Báo nồi tới lúc làm tiếp, quá giờ, hoặc phải tắt bếp khi người nấu bận |
+| 11 | Canh nồi | Báo nồi tới lúc làm tiếp, quá giờ, quên bấm Xong, hoặc phải tắt bếp khi người nấu bận. Nhắc giờ lật, đảo, hớt bọt. Chưa chín thì nấu thêm |
 | 12 | Trừ tủ | Xong món nào trừ nguyên liệu món đó |
 | 13 | Món của khách | Thêm, sửa, xóa món riêng, chỉ mình thấy |
 | 14 | Yêu thích, lịch sử | Đánh dấu món thích, xem lại các lần đã nấu |
@@ -86,7 +86,7 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 | 🔒 `DELETE /api/shopping/{ingredientId}` | Xóa khỏi danh sách |
 | 🔒 `POST /api/shopping/{ingredientId}/bought` | Đã mua: cộng vào tủ. `keepRemaining: true` thì giữ phần chưa mua đủ |
 
-### Buổi nấu (8)
+### Buổi nấu (10)
 
 | API | Việc |
 |---|---|
@@ -95,8 +95,10 @@ File khác: [việc cần làm với Flutter](2_VIEC_CAN_LAM_FLUTTER.md), [tình
 | 🔒 `GET /api/cooking-sessions/{id}` | Xem một buổi nấu |
 | 🔒 `PUT /api/cooking-sessions/{id}/recipes/{recipeId}/ingredients/{ingredientId}` | Đã soạn, bỏ ra, hoặc thay thế |
 | 🔒 `POST /api/cooking-sessions/{id}/start` | Bật bếp, chỉ được khi soạn đủ. Lấy đồ khỏi tủ, chia cho từng món |
-| 🔒 `PUT /api/cooking-sessions/{id}/tasks/{taskOrder}/done` | Xong một việc |
+| 🔒 `PUT /api/cooking-sessions/{id}/tasks/{taskOrder}/done` | Xong một việc. Quên bấm thì gửi `?minutesAgo=10` |
+| 🔒 `POST /api/cooking-sessions/{id}/tasks/{taskOrder}/more-time` | Chưa chín, nấu thêm 1–60 phút |
 | 🔒 `POST /api/cooking-sessions/{id}/busy` | Báo bận 1–60 phút. Hai người nấu thì gửi thêm `cook` để người kia làm thay |
+| 🔒 `POST /api/cooking-sessions/{id}/back` | Tôi về rồi: nồi đã tắt nấu tiếp phần còn thiếu |
 | 🔒 `POST /api/cooking-sessions/{id}/cancel` | Hủy buổi nấu, món chưa xong thì trả đồ lại tủ |
 
 ### Yêu thích và lịch sử (4)
@@ -152,7 +154,7 @@ Biết trước để không bị bất ngờ lúc demo:
 9. **Chưa có dinh dưỡng**, và chưa có danh sách "nhà luôn có sẵn". Hết muối thì app vẫn báo thiếu, nhưng bỏ ra là nấu được. Dinh dưỡng do nhóm trưởng quyết.
 10. Hủy giữa chừng thì app trả hết đồ của món chưa xong, kể cả thứ đã cắt hoặc đã cho vào nồi. Người nấu tự sửa lại tủ.
 
-Kiểm thử: 105/105 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md). Tự chạy lại toàn bộ 10 bộ test trên database tạm, khoảng 3 phút:
+Kiểm thử: 119/119 ca đạt, xem [TEST_CASE.md](../tests/TEST_CASE.md). Tự chạy lại toàn bộ 10 bộ test trên database tạm, khoảng 3 phút:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\Run-AllTests.ps1

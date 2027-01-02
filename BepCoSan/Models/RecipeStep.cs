@@ -25,6 +25,10 @@ public class RecipeStep
     [MaxLength(200)]
     public string? DoneSign { get; set; }
 
+    public int? RemindEvery { get; set; }   // trong lúc chờ, cứ mấy phút thì nhắc một lần. Kho 18 phút, nhắc mỗi 9 phút là nhắc 1 lần
+    [MaxLength(200)]
+    public string? RemindText { get; set; }   // nhắc làm gì, ví dụ "Lật cá một lần thật nhẹ."
+
     public bool CanOverlapPrevious { get; set; }   // true = không cần đợi bước trước xong
     public bool ScalesWithServings { get; set; }   // true = nhiều người ăn thì bước này lâu hơn
 

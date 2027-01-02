@@ -1,6 +1,7 @@
 using BepCoSan.Authentication;
 using BepCoSan.Dtos;
 using BepCoSan.Services;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -67,11 +68,22 @@ public class CookingSessionsController(ICookingSessionService sessions) : Contro
     [HttpPut("{id:guid}/tasks/{taskOrder:int}/done")]
     [EndpointSummary("Xong một việc. Xong việc cuối của món thì phần đồ giữ cho món đó coi như đã dùng")]
     [ProducesResponseType(409)]
-    public async Task<IActionResult> CompleteTask(Guid id, int taskOrder, CancellationToken cancellationToken)
+    public async Task<IActionResult> CompleteTask(Guid id, int taskOrder, [FromQuery, Range(0, 240)] int minutesAgo = 0, CancellationToken cancellationToken = default)
     {
         var userId = User.GetUserId();
         if (userId is null) return Unauthorized();
-        return Ok(await sessions.CompleteTaskAsync(userId.Value, id, taskOrder, cancellationToken));
+        return Ok(await sessions.CompleteTaskAsync(userId.Value, id, taskOrder, minutesAgo, cancellationToken));
+    }
+
+    [HttpPost("{id:guid}/tasks/{taskOrder:int}/more-time")]
+    [EndpointSummary("Tới giờ mà chưa chín: nấu thêm vài phút, lịch tự lùi theo")]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(409)]
+    public async Task<IActionResult> MoreTime(Guid id, int taskOrder, MoreTimeRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+        return Ok(await sessions.MoreTimeAsync(userId.Value, id, taskOrder, request.Minutes, cancellationToken));
     }
 
     [HttpPost("{id:guid}/busy")]
@@ -83,6 +95,16 @@ public class CookingSessionsController(ICookingSessionService sessions) : Contro
         var userId = User.GetUserId();
         if (userId is null) return Unauthorized();
         return Ok(await sessions.BusyAsync(userId.Value, id, request.Minutes, request.Cook, cancellationToken));
+    }
+
+    [HttpPost("{id:guid}/back")]
+    [EndpointSummary("Tôi về rồi, đã bật lại bếp: nồi nấu tiếp phần còn thiếu")]
+    [ProducesResponseType(409)]
+    public async Task<IActionResult> Back(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+        return Ok(await sessions.BackAsync(userId.Value, id, cancellationToken));
     }
 
     [HttpPost("{id:guid}/cancel")]

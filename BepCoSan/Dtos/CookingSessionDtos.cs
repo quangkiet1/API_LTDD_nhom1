@@ -47,11 +47,22 @@ public sealed record SessionTaskDto(int TaskOrder, string RecipeId, string Recip
     List<StepTechniqueDto> Techniques, List<StepIngredientDto> Ingredients,
     DateTimeOffset? StartAt, DateTimeOffset? DoneAt);
 
-public sealed record PotDto(int Burner, string RecipeId, string RecipeName, int HeatLevel, DateTimeOffset ReadyAt,
+public sealed record MoreTimeRequest
+{
+    [Range(1, 60)]
+    public int Minutes { get; init; }
+}
+
+// TaskOrder: việc đang nằm trên bếp này, dùng khi bấm "Nấu thêm". NextTaskOrder: việc sẽ bấm "Xong" tiếp theo.
+// RemainingMinutes: chỉ có khi bếp đang tắt, bật lại thì nấu thêm mấy phút
+public sealed record PotDto(int TaskOrder, int? RemainingMinutes, int Burner, string RecipeId, string RecipeName, int HeatLevel, DateTimeOffset ReadyAt,
     DateTimeOffset DeadlineAt, int? NextTaskOrder, string State, string Message);
 
+// Lời nhắc trong lúc chờ. App đặt chuông ở giờ At
+public sealed record ReminderDto(int TaskOrder, string RecipeName, int? Burner, DateTimeOffset At, string Text);
+
 public sealed record SessionGuideDto(int? CurrentTaskOrder, int? NextTaskOrder, DateTimeOffset? NextAt,
-    string Message, List<PotDto> Pots, List<CookGuideDto> Cooks);   // các trường đầu là của người số 1
+    string Message, List<PotDto> Pots, List<CookGuideDto> Cooks, List<ReminderDto> Reminders, bool NeedsReturn);   // các trường đầu là của người số 1
 
 // Việc của từng người. WaitingForTaskOrder: phải đợi người kia làm xong việc này
 public sealed record CookGuideDto(int Cook, int? CurrentTaskOrder, int? NextTaskOrder, DateTimeOffset? NextAt,
