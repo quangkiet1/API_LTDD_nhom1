@@ -26,11 +26,13 @@ public class RecipeStep
     public string? DoneSign { get; set; }
 
     public bool CanOverlapPrevious { get; set; }   // true = không cần đợi bước trước xong
+    public bool ScalesWithServings { get; set; }   // true = nhiều người ăn thì bước này lâu hơn
 
     [ForeignKey(nameof(HeatLevel))]
     public HeatLevel? Heat { get; set; }
 
     public List<RecipeStepTechnique> Techniques { get; set; } = [];
+    public List<RecipeStepIngredient> Ingredients { get; set; } = [];
 
     [ForeignKey(nameof(RecipeId))]
     public Recipe Recipe { get; set; } = null!;

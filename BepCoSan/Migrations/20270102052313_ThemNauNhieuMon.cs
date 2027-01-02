@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
+#pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
+
 namespace BepCoSan.Migrations
 {
     /// <inheritdoc />
@@ -49,10 +51,29 @@ namespace BepCoSan.Migrations
                 type: "int",
                 nullable: true);
 
+            migrationBuilder.AddColumn<bool>(
+                name: "ScalesWithServings",
+                table: "RecipeSteps",
+                type: "bit",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.AddColumn<int>(
                 name: "WaitMinutes",
                 table: "RecipeSteps",
                 type: "int",
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "DeletedAt",
+                table: "Recipes",
+                type: "datetimeoffset",
+                nullable: true);
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "OwnerId",
+                table: "Recipes",
+                type: "uniqueidentifier",
                 nullable: true);
 
             migrationBuilder.AddColumn<bool>(
@@ -61,6 +82,22 @@ namespace BepCoSan.Migrations
                 type: "bit",
                 nullable: false,
                 defaultValue: false);
+
+            migrationBuilder.CreateTable(
+                name: "CookingModeSettings",
+                columns: table => new
+                {
+                    Mode = table.Column<string>(type: "nvarchar(10)", maxLength: 10, nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
+                    PercentPerServing = table.Column<int>(type: "int", nullable: false),
+                    MinPercent = table.Column<int>(type: "int", nullable: false),
+                    PrepFirst = table.Column<bool>(type: "bit", nullable: false),
+                    RestMinutes = table.Column<int>(type: "int", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_CookingModeSettings", x => x.Mode);
+                });
 
             migrationBuilder.CreateTable(
                 name: "CookingSessions",
@@ -84,6 +121,31 @@ namespace BepCoSan.Migrations
                     table.PrimaryKey("PK_CookingSessions", x => x.SessionId);
                     table.ForeignKey(
                         name: "FK_CookingSessions_Users_UserId",
+                        column: x => x.UserId,
+                        principalTable: "Users",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "FavoriteRecipes",
+                columns: table => new
+                {
+                    UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    RecipeId = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_FavoriteRecipes", x => new { x.UserId, x.RecipeId });
+                    table.ForeignKey(
+                        name: "FK_FavoriteRecipes_Recipes_RecipeId",
+                        column: x => x.RecipeId,
+                        principalTable: "Recipes",
+                        principalColumn: "RecipeId",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_FavoriteRecipes_Users_UserId",
                         column: x => x.UserId,
                         principalTable: "Users",
                         principalColumn: "UserId",
@@ -128,6 +190,52 @@ namespace BepCoSan.Migrations
                         principalTable: "Ingredients",
                         principalColumn: "IngredientId",
                         onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "RecipeStepIngredients",
+                columns: table => new
+                {
+                    RecipeId = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
+                    StepOrder = table.Column<int>(type: "int", nullable: false),
+                    IngredientId = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    Percent = table.Column<int>(type: "int", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_RecipeStepIngredients", x => new { x.RecipeId, x.StepOrder, x.IngredientId });
+                    table.ForeignKey(
+                        name: "FK_RecipeStepIngredients_RecipeIngredients_RecipeId_IngredientId",
+                        columns: x => new { x.RecipeId, x.IngredientId },
+                        principalTable: "RecipeIngredients",
+                        principalColumns: new[] { "RecipeId", "IngredientId" },
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_RecipeStepIngredients_RecipeSteps_RecipeId_StepOrder",
+                        columns: x => new { x.RecipeId, x.StepOrder },
+                        principalTable: "RecipeSteps",
+                        principalColumns: new[] { "RecipeId", "StepOrder" },
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "RefreshTokens",
+                columns: table => new
+                {
+                    TokenHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                    ExpiresAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_RefreshTokens", x => x.TokenHash);
+                    table.ForeignKey(
+                        name: "FK_RefreshTokens_Users_UserId",
+                        column: x => x.UserId,
+                        principalTable: "Users",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -244,11 +352,20 @@ namespace BepCoSan.Migrations
                 {
                     RecipeId = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: false),
                     StepOrder = table.Column<int>(type: "int", nullable: false),
-                    TechniqueId = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false)
+                    SortOrder = table.Column<int>(type: "int", nullable: false),
+                    TechniqueId = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    IngredientId = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: true),
+                    Size = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_RecipeStepTechniques", x => new { x.RecipeId, x.StepOrder, x.TechniqueId });
+                    table.PrimaryKey("PK_RecipeStepTechniques", x => new { x.RecipeId, x.StepOrder, x.SortOrder });
+                    table.ForeignKey(
+                        name: "FK_RecipeStepTechniques_Ingredients_IngredientId",
+                        column: x => x.IngredientId,
+                        principalTable: "Ingredients",
+                        principalColumn: "IngredientId",
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_RecipeStepTechniques_RecipeSteps_RecipeId_StepOrder",
                         columns: x => new { x.RecipeId, x.StepOrder },
@@ -263,10 +380,24 @@ namespace BepCoSan.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            migrationBuilder.InsertData(
+                table: "CookingModeSettings",
+                columns: new[] { "Mode", "MinPercent", "Name", "PercentPerServing", "PrepFirst", "RestMinutes" },
+                values: new object[,]
+                {
+                    { "fast", 50, "Nấu nhanh", 10, false, 0 },
+                    { "slow", 50, "Nấu chậm", 15, true, 1 }
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_RecipeSteps_HeatLevel",
                 table: "RecipeSteps",
                 column: "HeatLevel");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Recipes_OwnerId",
+                table: "Recipes",
+                column: "OwnerId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_CookingSessionIngredients_IngredientId",
@@ -294,14 +425,42 @@ namespace BepCoSan.Migrations
                 columns: new[] { "RecipeId", "StepOrder" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_FavoriteRecipes_RecipeId",
+                table: "FavoriteRecipes",
+                column: "RecipeId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_IngredientSubstitutes_SubstituteId",
                 table: "IngredientSubstitutes",
                 column: "SubstituteId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_RecipeStepIngredients_RecipeId_IngredientId",
+                table: "RecipeStepIngredients",
+                columns: new[] { "RecipeId", "IngredientId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_RecipeStepTechniques_IngredientId",
+                table: "RecipeStepTechniques",
+                column: "IngredientId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_RecipeStepTechniques_TechniqueId",
                 table: "RecipeStepTechniques",
                 column: "TechniqueId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_RefreshTokens_UserId",
+                table: "RefreshTokens",
+                column: "UserId");
+
+            migrationBuilder.AddForeignKey(
+                name: "FK_Recipes_Users_OwnerId",
+                table: "Recipes",
+                column: "OwnerId",
+                principalTable: "Users",
+                principalColumn: "UserId",
+                onDelete: ReferentialAction.Restrict);
 
             migrationBuilder.AddForeignKey(
                 name: "FK_RecipeSteps_HeatLevels_HeatLevel",
@@ -316,8 +475,15 @@ namespace BepCoSan.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropForeignKey(
+                name: "FK_Recipes_Users_OwnerId",
+                table: "Recipes");
+
+            migrationBuilder.DropForeignKey(
                 name: "FK_RecipeSteps_HeatLevels_HeatLevel",
                 table: "RecipeSteps");
+
+            migrationBuilder.DropTable(
+                name: "CookingModeSettings");
 
             migrationBuilder.DropTable(
                 name: "CookingSessionIngredients");
@@ -329,13 +495,22 @@ namespace BepCoSan.Migrations
                 name: "CookingTasks");
 
             migrationBuilder.DropTable(
+                name: "FavoriteRecipes");
+
+            migrationBuilder.DropTable(
                 name: "HeatLevels");
 
             migrationBuilder.DropTable(
                 name: "IngredientSubstitutes");
 
             migrationBuilder.DropTable(
+                name: "RecipeStepIngredients");
+
+            migrationBuilder.DropTable(
                 name: "RecipeStepTechniques");
+
+            migrationBuilder.DropTable(
+                name: "RefreshTokens");
 
             migrationBuilder.DropTable(
                 name: "CookingSessions");
@@ -346,6 +521,10 @@ namespace BepCoSan.Migrations
             migrationBuilder.DropIndex(
                 name: "IX_RecipeSteps_HeatLevel",
                 table: "RecipeSteps");
+
+            migrationBuilder.DropIndex(
+                name: "IX_Recipes_OwnerId",
+                table: "Recipes");
 
             migrationBuilder.DropColumn(
                 name: "ActiveFast",
@@ -372,8 +551,20 @@ namespace BepCoSan.Migrations
                 table: "RecipeSteps");
 
             migrationBuilder.DropColumn(
+                name: "ScalesWithServings",
+                table: "RecipeSteps");
+
+            migrationBuilder.DropColumn(
                 name: "WaitMinutes",
                 table: "RecipeSteps");
+
+            migrationBuilder.DropColumn(
+                name: "DeletedAt",
+                table: "Recipes");
+
+            migrationBuilder.DropColumn(
+                name: "OwnerId",
+                table: "Recipes");
 
             migrationBuilder.DropColumn(
                 name: "IsOptional",

@@ -1,4 +1,5 @@
-﻿using BepCoSan.Dtos;
+﻿using System.ComponentModel.DataAnnotations;
+using BepCoSan.Dtos;
 using BepCoSan.Models;
 using BepCoSan.Repositories;
 using BepCoSan.Authentication;
@@ -26,14 +27,27 @@ public class RecipesController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<RecipeListItemDto>>> GetAll()
     {
-        var recipes = await _recipes.GetAllAsync();
+        var recipes = await _recipes.GetAllAsync(User.GetUserId());
         return Ok(recipes);
+    }
+
+    [HttpGet("suggestions")]
+    [Authorize]
+    [EndpointSummary("Gợi ý món nấu được từ đồ trong tủ")]
+    [ProducesResponseType<List<RecipeSuggestionDto>>(200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> Suggest([Range(1, 20)] int? servings, [FromServices] ISuggestionService suggestions, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+        return Ok(await suggestions.GetAsync(userId.Value, servings, cancellationToken));
     }
 
     [HttpGet("{id}")]
     public async Task<ActionResult<RecipeDetailDto>> GetById(string id)
     {
-        var recipe = await _recipes.GetByIdAsync(id);
+        var recipe = await _recipes.GetByIdAsync(id, User.GetUserId());
 
         if (recipe is null)
         {
@@ -86,7 +100,7 @@ public class RecipesController : ControllerBase
     {
         var userId = User.GetUserId();
         if (userId is null) return Unauthorized();
-        var result = await _cooking.CookAsync(userId.Value, id, request.RequestId, cancellationToken);
+        var result = await _cooking.CookAsync(userId.Value, id, request.RequestId, request.SkipIngredientIds, cancellationToken);
         if (result.Confirmation is not null) return Ok(result.Confirmation);
         var check = result.Check!;
         return Conflict(new CookingConflictResponse(check.Code ?? "insufficient_ingredients",

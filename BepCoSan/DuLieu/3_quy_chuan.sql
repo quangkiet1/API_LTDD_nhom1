@@ -20,8 +20,8 @@ DECLARE @KyThuat TABLE (TechniqueId nvarchar(64), Name nvarchar(50), [Group] nva
 INSERT INTO @KyThuat VALUES
 (N'lam_sach_ca', N'Làm sạch cá', N'Sơ chế', NULL, N'Chà muối khắp thân và trong bụng cá, cạo hết nhớt và màng đen, rửa lại tới khi nước trong.', NULL),
 (N'nhat_rau', N'Nhặt rau', N'Sơ chế', NULL, N'Bỏ lá úa và phần cọng già. Bẻ thử, cọng giòn tách ngay thì giữ, dai thì bỏ.', NULL),
-(N'cat_khuc', N'Cắt khúc', N'Cắt thái', N'dài 4–5 cm', N'Cắt ngang thành đoạn. Rau dài 4–5 cm, khoảng hai đốt ngón tay. Cá dày khoảng 3 cm.', N'images/techniques/cat_khuc.png'),
-(N'thai_lat', N'Thái lát', N'Cắt thái', N'dày 3 mm', N'Cắt thành miếng mỏng đều, dày khoảng 3 mm, như chồng hai đồng xu.', N'images/techniques/thai_lat.png'),
+(N'cat_khuc', N'Cắt khúc', N'Cắt thái', N'dài 4–5 cm', N'Cắt ngang thành đoạn đều nhau. Rau thường dài 4–5 cm, khoảng hai đốt ngón tay.', N'images/techniques/cat_khuc.png'),
+(N'thai_lat', N'Thái lát', N'Cắt thái', N'dày 3 mm', N'Cắt thành miếng mỏng đều nhau. Cỡ thường dùng là 3 mm, như chồng hai đồng xu.', N'images/techniques/thai_lat.png'),
 (N'cat_mui', N'Cắt múi', N'Cắt thái', N'6–8 múi mỗi quả', N'Bổ đôi quả theo chiều dọc, rồi chia mỗi nửa thành 3–4 phần như múi cam.', N'images/techniques/cat_mui.png'),
 (N'cat_xeo', N'Cắt xéo', N'Cắt thái', N'dài 2–3 cm, nghiêng 45°', N'Đặt dao nghiêng khoảng 45 độ rồi cắt, miếng dài khoảng 2–3 cm.', N'images/techniques/cat_xeo.png'),
 (N'cat_nho', N'Cắt nhỏ', N'Cắt thái', N'khoảng 1 cm', N'Gom thành bó rồi cắt ngang từng đoạn khoảng 1 cm.', N'images/techniques/cat_nho.png'),

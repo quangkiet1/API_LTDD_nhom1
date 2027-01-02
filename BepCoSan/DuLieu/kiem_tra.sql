@@ -15,8 +15,8 @@ FROM RecipeIngredients WHERE Quantity <= 0
 UNION ALL
 SELECT N'4. Món thiếu mã ảnh, hoặc dùng chung ảnh với món khác', COUNT(*)
 FROM Recipes r
-WHERE r.ImageAsset IS NULL OR r.ImageAsset = N''
-   OR EXISTS (SELECT 1 FROM Recipes k WHERE k.ImageAsset = r.ImageAsset AND k.RecipeId <> r.RecipeId)
+WHERE r.OwnerId IS NULL AND (r.ImageAsset IS NULL OR r.ImageAsset = N''
+   OR EXISTS (SELECT 1 FROM Recipes k WHERE k.ImageAsset = r.ImageAsset AND k.RecipeId <> r.RecipeId))
 UNION ALL
 -- Bước đúng thứ tự khi: bắt đầu từ 1 và bước lớn nhất = số bước (không nhảy số)
 SELECT N'5. Món không có bước nấu hoặc bước bị nhảy số', COUNT(*)
@@ -33,7 +33,7 @@ WHERE NOT EXISTS (SELECT 1 FROM RecipeIngredients ri WHERE ri.RecipeId = r.Recip
 UNION ALL
 -- Các mục dưới chỉ xét bước đã điền thời gian
 SELECT N'7. Món điền thời gian dở dang', COUNT(*)
-FROM (SELECT RecipeId FROM RecipeSteps GROUP BY RecipeId
+FROM (SELECT RecipeId FROM RecipeSteps WHERE RecipeId NOT LIKE N'user[_]%' GROUP BY RecipeId
       HAVING COUNT(ActiveFast) > 0 AND (COUNT(ActiveFast) < COUNT(*) OR COUNT(ActiveSlow) < COUNT(*) OR COUNT(WaitMinutes) < COUNT(*)
           OR COUNT(HoldMinutes) < COUNT(*) OR COUNT(DoneSign) < COUNT(*))) x
 UNION ALL
@@ -41,9 +41,22 @@ SELECT N'8. Thời gian sai: tay nhanh dưới 1 phút, tay chậm ít hơn tay 
 FROM RecipeSteps WHERE ActiveFast < 1 OR ActiveSlow < ActiveFast OR WaitMinutes < 0 OR HoldMinutes < 0
 UNION ALL
 SELECT N'9. Món có thời gian nhưng không kết thúc bằng bước tắt bếp', COUNT(*)
-FROM RecipeSteps s WHERE s.ActiveFast IS NOT NULL AND ISNULL(s.HeatLevel, -1) <> 0
+FROM RecipeSteps s WHERE s.RecipeId NOT LIKE N'user[_]%' AND s.ActiveFast IS NOT NULL AND ISNULL(s.HeatLevel, -1) <> 0
   AND EXISTS (SELECT 1 FROM RecipeSteps b WHERE b.RecipeId = s.RecipeId AND b.HeatLevel > 0)
-  AND s.StepOrder = (SELECT MAX(StepOrder) FROM RecipeSteps m WHERE m.RecipeId = s.RecipeId);
+  AND s.StepOrder = (SELECT MAX(StepOrder) FROM RecipeSteps m WHERE m.RecipeId = s.RecipeId)
+UNION ALL
+SELECT N'10. Món không có thành phần chính nào', COUNT(*)
+FROM Recipes r WHERE EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = r.RecipeId)
+  AND NOT EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = r.RecipeId AND i.IsOptional = 0)
+UNION ALL
+SELECT N'11. Nguyên liệu không được dùng ở bước nào (chỉ xét món đã ghi lượng từng bước)', COUNT(*)
+FROM RecipeIngredients i WHERE i.RecipeId NOT LIKE N'user[_]%'
+  AND EXISTS (SELECT 1 FROM RecipeStepIngredients s WHERE s.RecipeId = i.RecipeId)
+  AND NOT EXISTS (SELECT 1 FROM RecipeStepIngredients s WHERE s.RecipeId = i.RecipeId AND s.IngredientId = i.IngredientId)
+UNION ALL
+SELECT N'12. Kỹ thuật gắn với nguyên liệu không có trong món', COUNT(*)
+FROM RecipeStepTechniques t WHERE t.IngredientId IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM RecipeIngredients i WHERE i.RecipeId = t.RecipeId AND i.IngredientId = t.IngredientId);
 
 -- Tổng quan từng món
 SELECT r.RecipeId, r.Name, r.Servings,

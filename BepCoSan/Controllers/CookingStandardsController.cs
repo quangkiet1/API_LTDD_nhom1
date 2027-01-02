@@ -1,5 +1,6 @@
 using BepCoSan.Data;
 using BepCoSan.Dtos;
+using BepCoSan.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +24,13 @@ public class CookingStandardsController : ControllerBase
         return await _db.HeatLevels.AsNoTracking().OrderBy(h => h.Level)
             .Select(h => new HeatLevelDto(h.Level, h.Name, h.WaterSign, h.ImageAsset))
             .ToListAsync(cancellationToken);
+    }
+
+    [HttpGet("cooking-modes")]
+    [EndpointSummary("Chỉ số của nấu nhanh và nấu chậm")]
+    public async Task<ActionResult<List<CookingModeSetting>>> GetCookingModes(CancellationToken cancellationToken)
+    {
+        return await _db.CookingModeSettings.AsNoTracking().OrderBy(m => m.Mode).ToListAsync(cancellationToken);
     }
 
     [HttpGet("techniques")]

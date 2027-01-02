@@ -65,7 +65,7 @@ public class ShoppingController(IShoppingService shopping, IMealService meals) :
     {
         var id = User.GetUserId();
         if (id is null) return Unauthorized();
-        return Ok(await shopping.BoughtAsync(id.Value, ingredientId, request.Quantity, request.KeepRemaining, cancellationToken));
+        return Ok(await shopping.BoughtAsync(id.Value, ingredientId, request, cancellationToken));
     }
 
     [HttpPost("from-meal")]

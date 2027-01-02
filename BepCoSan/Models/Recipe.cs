@@ -30,4 +30,9 @@ public class Recipe
 
     [MaxLength(100)]
     public string? ImageAsset { get; set; }
+
+    public Guid? OwnerId { get; set; }   // null = món có sẵn, khác null = món do khách thêm
+    public DateTimeOffset? DeletedAt { get; set; }   // xóa mềm, để lịch sử nấu vẫn còn tên món
+
+    public User? Owner { get; set; }
 }

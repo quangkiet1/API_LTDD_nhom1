@@ -39,7 +39,8 @@ public sealed record SessionIngredientDto(string RecipeId, string IngredientId, 
 
 public sealed record SessionTaskDto(int TaskOrder, string RecipeId, string RecipeName, int StepOrder, string Content,
     int StartMinute, int ActiveMinutes, int WaitMinutes, int? Burner, HeatLevelDto? Heat, string? DoneSign,
-    List<TechniqueDto> Techniques, DateTimeOffset? StartAt, DateTimeOffset? DoneAt);
+    List<StepTechniqueDto> Techniques, List<StepIngredientDto> Ingredients, bool CanSkip,
+    DateTimeOffset? StartAt, DateTimeOffset? DoneAt);   // CanSkip: bước chỉ dùng nguyên liệu đã bỏ
 
 public sealed record PotDto(int Burner, string RecipeId, string RecipeName, int HeatLevel, DateTimeOffset ReadyAt,
     DateTimeOffset DeadlineAt, int? NextTaskOrder, string State, string Message);
@@ -50,4 +51,4 @@ public sealed record SessionGuideDto(int? CurrentTaskOrder, int? NextTaskOrder, 
 public sealed record CookingSessionResponse(Guid SessionId, string Status, string Mode, bool Together, int Burners,
     int TotalMinutes, int DelayMinutes, DateTimeOffset ServerTime, DateTimeOffset? StartedAt, DateTimeOffset? ExpectedFinishAt,
     DateTimeOffset? FinishedAt, List<SessionRecipeDto> Recipes, List<SessionIngredientDto> Ingredients,
-    List<SessionTaskDto> Tasks, SessionGuideDto? Guide);
+    List<SessionTaskDto> Tasks, List<string> Warnings, SessionGuideDto? Guide);

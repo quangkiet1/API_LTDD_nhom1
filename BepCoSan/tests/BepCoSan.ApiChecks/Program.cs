@@ -18,6 +18,7 @@ try
         case "N17": await checks.CookingAsync(); break;
         case "MAM": await checks.MealAsync(); break;
         case "BUOINAU": await checks.CookingSessionAsync(); break;
+        case "KHACH": await checks.CustomerAsync(); break;
         default: throw new InvalidOperationException("Unknown check stage.");
     }
     Console.WriteLine($"PASS: {stage} real HTTP/SQL checks completed; fixture cleanup follows.");

@@ -22,9 +22,10 @@ Mở app: gọi `GET /api/cooking-sessions/current`. Có thì vào thẳng màn 
 | API | Việc |
 |---|---|
 | `GET /api/heat-levels` | 4 mức lửa: `level`, `name`, `waterSign`, `imageAsset` |
+| `GET /api/cooking-modes` | Chỉ số nấu nhanh, nấu chậm trong database |
 | `GET /api/techniques` | Từ điển kỹ thuật: `techniqueId`, `name`, `group`, `size`, `description`, `imageAsset` |
 | `GET /api/recipes` | Như cũ, thêm `hasTiming`. **Chỉ cho chọn nấu theo lịch khi `hasTiming = true`** |
-| `GET /api/recipes/{id}` | Như cũ. Mỗi bước thêm thời gian, `heat`, `doneSign`, `techniques` |
+| `GET /api/recipes/{id}` | Như cũ. Mỗi bước thêm thời gian, `heat`, `doneSign`, `techniques` (đúng thứ tự làm), `ingredients` (lượng dùng) |
 | 🔒 `POST /api/recipes/check-many` | So tủ cho cả mâm |
 | 🔒 `POST /api/shopping/from-meal` | Thêm tổng số thiếu vào danh sách đi chợ. Bấm hai lần không cộng đôi |
 | 🔒 `POST /api/shopping/{ingredientId}/bought` | Như cũ, thêm `keepRemaining`. `true` thì phần mua chưa đủ vẫn nằm lại |
@@ -50,9 +51,10 @@ Mọi API của buổi nấu trả về **toàn bộ** buổi nấu, nên Flutte
 | Trường | Nghĩa |
 |---|---|
 | `isEnough` | Đủ hết |
-| `canCook` | Chỉ thiếu đồ tùy chọn (ớt, hành), bỏ qua là nấu được |
+| `canCook` | Chỉ thiếu thành phần phụ (ớt, hành), bỏ qua là nấu được |
+| `warnings[]` | Câu nhắc khi người dùng bỏ thành phần chính |
 | `enoughForPercent` | Tủ đủ cho bao nhiêu % khẩu phần, chưa tính đồ thay thế. Dùng để gợi ý giảm số người |
-| `ingredients[]` | `requiredQuantity`, `availableQuantity`, `missingQuantity`, `isOptional`, `usedInRecipes`, `substitutes[]` |
+| `ingredients[]` | `requiredQuantity`, `availableQuantity`, `missingQuantity`, `expiredQuantity`, `isOptional`, `usedInRecipes`, `substitutes[]` |
 
 ## 4. Tạo buổi nấu
 
@@ -73,11 +75,19 @@ Trả `tasks[]` đã xếp thứ tự. Một việc:
  "startMinute":29,"activeMinutes":3,"waitMinutes":0,"burner":1,
  "heat":{"level":1,"name":"Nhỏ","waterSign":"Bọt nhỏ ở mép nồi, mặt nước gần như yên","imageAsset":"images/heat/1.png"},
  "doneSign":"Me tan hết, nước me không còn hạt",
- "techniques":[{"techniqueId":"dam","name":"Dầm","group":"Nấu","size":null,"description":"...","imageAsset":null}],
- "startAt":null,"doneAt":null}
+ "techniques":[{"techniqueId":"dam","name":"Dầm","group":"Nấu","size":null,"description":"...","imageAsset":null,
+   "ingredientId":"me","ingredientName":"Me"}],
+ "ingredients":[{"ingredientId":"me","name":"Me","unit":"g","quantity":40,"percent":100,"isSkipped":false}],
+ "canSkip":false,"startAt":null,"doneAt":null}
 ```
 
 `burner`, `heat`, `size`, `imageAsset`, `doneSign`, `startAt`, `doneAt` có thể null. `startAt` chỉ có sau khi bật bếp.
+
+- `techniques[].size` là cỡ cắt của đúng `ingredientName`, ví dụ cá dày 3 cm.
+- `ingredients[]` là lượng dùng trong bước, đã nhân theo số người và đổi theo đồ thay thế.
+- `canSkip = true`: bước chỉ dùng nguyên liệu đã bỏ, cho bấm "Xong" để qua.
+
+**Thời gian theo số người:** bước có `scalesWithServings = true` (sơ chế, đun nước) được cộng hoặc trừ theo bảng `CookingModeSettings`. Nấu nhanh 10%, nấu chậm 15% cho mỗi người chênh với khẩu phần gốc, trừ tối đa còn 50%. Sửa số trong bảng là đổi cách tính, không phải sửa code.
 
 ## 5. Soạn nguyên liệu
 
@@ -89,7 +99,7 @@ Gửi trường nào thì đổi trường đó:
 {"useIngredientId":"chanh"}
 ```
 
-- Chỉ bỏ qua được khi `isOptional = true`.
+- Bỏ được cả thành phần chính. Khi đó `warnings` của buổi nấu có câu nhắc. Không bỏ hết nguyên liệu của một món được.
 - Chỉ thay được bằng mã có trong `substitutes` của `check-many`. Gửi lại mã gốc để bỏ thay thế. Đổi xong phải tick lại.
 - `isEnough = false` nghĩa là tủ không đủ cho tổng các món.
 
@@ -129,7 +139,7 @@ Gửi trường nào thì đổi trường đó:
 | 409 | `schedule_not_found` | Không xếp được để các món xong cùng lúc |
 | 409 | `session_active` | Đang có buổi nấu chưa xong |
 | 409 | `not_prepared`, `insufficient_ingredients` | Chưa soạn đủ, hoặc tủ không đủ |
-| 409 | `ingredient_required`, `substitute_not_allowed` | Không được bỏ qua, không được thay |
+| 409 | `all_ingredients_skipped`, `substitute_not_allowed` | Không được bỏ hết, không được thay |
 | 409 | `step_out_of_order`, `session_status` | Sai thứ tự bước, sai trạng thái |
 | 503 | `inventory_busy` | Thử lại |
 
@@ -149,4 +159,4 @@ Image.network('$baseUrl/${recipe.imageAsset}')
 2. Chạy lần lượt các file trong `DuLieu`: `1_mon_viet`, `2_ca_bop_kho`, `3_quy_chuan`, `4_demo_canh_chua_rau_muong`. Database đã có sẵn món hay nguyên liệu trùng mã thì file 1 và 2 báo trùng khóa và không thêm gì.
 3. Chạy `DuLieu/kiem_tra.sql`, cột `SoLoi` phải toàn số 0.
 
-Kiểm thử: `dotnet run --project tests/BepCoSan.ApiChecks -- LICH`, và `MAM`, `BUOINAU` khi API đang chạy.
+Kiểm thử: `dotnet run --project tests/BepCoSan.ApiChecks -- LICH`, và `MAM`, `BUOINAU`, `KHACH` khi API đang chạy. Kết quả từng ca của `KHACH` nằm ở [TEST_CASE.md](../../tests/TEST_CASE.md).

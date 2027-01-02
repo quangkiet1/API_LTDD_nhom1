@@ -5,18 +5,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BepCoSan.Services;
 
-public sealed class MealService(AppDbContext db) : IMealService
+public sealed class MealService(AppDbContext db, TimeProvider clock) : IMealService
 {
-    // Nhận: các món và số người. Trả: nguyên liệu từng món, đã nhân theo số người.
-    public async Task<List<MealNeed>> GetNeedsAsync(List<MealRecipeRequest> recipes, CancellationToken cancellationToken)
+    // Nhận: các món, số người, nguyên liệu muốn bỏ. Trả: nguyên liệu từng món, đã nhân theo số người.
+    public async Task<List<MealNeed>> GetNeedsAsync(Guid userId, List<MealRecipeRequest> recipes, CancellationToken cancellationToken)
     {
+        if (recipes.Any(r => r is null))
+            throw new InventoryException(400, "invalid_recipe", "Danh sách món có phần tử rỗng.");
         var servings = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in recipes)
             if (!servings.TryAdd(item.RecipeId.Trim(), item.Servings))
                 throw new InventoryException(400, "duplicate_recipe", "Mỗi món chỉ chọn một lần, muốn nấu nhiều hơn thì tăng số người.");
 
         var ids = servings.Keys.ToList();
-        var found = await db.Recipes.AsNoTracking().Where(r => ids.Contains(r.RecipeId))
+        var found = await db.Recipes.AsNoTracking().VisibleTo(userId).Where(r => ids.Contains(r.RecipeId))
             .ToDictionaryAsync(r => r.RecipeId, StringComparer.OrdinalIgnoreCase, cancellationToken);
         if (found.Count != ids.Count)
             throw new InventoryException(404, "recipe_not_found", "Có món không tồn tại.");
@@ -32,19 +34,29 @@ public sealed class MealService(AppDbContext db) : IMealService
                 throw new InventoryException(409, "recipe_ingredients_missing", $"Món {recipe.Name} chưa có dữ liệu nguyên liệu.");
             if (own.Any(r => r.Quantity <= 0))
                 throw new InventoryException(409, "recipe_ingredients_invalid", $"Định lượng của món {recipe.Name} không hợp lệ.");
+
+            var skip = Skipped(recipe.RecipeId);
+            if (skip.Any(id => !own.Any(r => Same(r.IngredientId, id))))
+                throw new InventoryException(400, "skip_ingredient_invalid", $"Món {recipe.Name} không có nguyên liệu bạn muốn bỏ.");
+            if (own.All(r => skip.Any(id => Same(id, r.IngredientId))))
+                throw new InventoryException(409, "all_ingredients_skipped", $"Không thể bỏ hết nguyên liệu của món {recipe.Name}.");
         }
 
         return rows.Select(r => new MealNeed(r.RecipeId, found[r.RecipeId].Name, r.IngredientId, r.Name, r.Unit,
-            Scale(r.Quantity, (decimal)servings[r.RecipeId] / found[r.RecipeId].Servings), r.IsOptional)).ToList();
+            Scale(r.Quantity, (decimal)servings[r.RecipeId] / found[r.RecipeId].Servings), r.IsOptional,
+            Skipped(r.RecipeId).Any(id => Same(id, r.IngredientId)))).ToList();
+
+        List<string> Skipped(string recipeId) => recipes.Single(r => Same(r.RecipeId.Trim(), recipeId)).SkipIngredientIds?
+            .Where(id => id is not null).Select(id => id.Trim()).ToList() ?? [];
     }
 
     // So tủ cho cả mâm: cộng nhu cầu các món rồi mới so với tủ.
     // Nhận: tài khoản, các món. Trả: đủ hay thiếu, thiếu bao nhiêu, thay được bằng gì.
     public async Task<MealCheckResponse> CheckAsync(Guid userId, MealRequest request, CancellationToken cancellationToken)
     {
-        var needs = await GetNeedsAsync(request.Recipes, cancellationToken);
-        var fridge = await db.FridgeItems.AsNoTracking().Where(f => f.UserId == userId)
-            .ToDictionaryAsync(f => f.IngredientId, f => f.Quantity, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        var all = await GetNeedsAsync(userId, request.Recipes, cancellationToken);
+        var needs = all.Where(n => !n.IsSkipped).ToList();
+        var fridge = await FridgeStock.LoadAsync(db, userId, FridgeStock.Today(clock), cancellationToken);
         var ids = needs.Select(n => n.IngredientId).Distinct().ToList();
         var substitutes = await db.IngredientSubstitutes.AsNoTracking().Where(s => ids.Contains(s.IngredientId))
             .Select(s => new { s.IngredientId, s.SubstituteId, s.Substitute.Name, s.Substitute.Unit, s.Ratio, s.Note })
@@ -53,15 +65,15 @@ public sealed class MealService(AppDbContext db) : IMealService
         var items = needs.GroupBy(n => n.IngredientId, StringComparer.OrdinalIgnoreCase).Select(group =>
         {
             var required = group.Sum(n => n.Quantity);
-            var available = fridge.GetValueOrDefault(group.Key);
+            var available = fridge.Usable(group.Key);
             return new MealIngredientDto(group.Key, group.First().Name, group.First().Unit, required, available,
                 Math.Max(0, required - available), available >= required,
-                group.All(n => n.IsOptional),
+                group.All(n => n.IsOptional), fridge.Expired(group.Key),
                 group.Select(n => n.RecipeName).ToList(),
                 substitutes.Where(s => Same(s.IngredientId, group.Key)).Select(s =>
                 {
                     var need = Scale(required, s.Ratio);
-                    var have = fridge.GetValueOrDefault(s.SubstituteId);
+                    var have = fridge.Usable(s.SubstituteId);
                     return new SubstituteDto(s.SubstituteId, s.Name, s.Unit, need, have, have >= need, s.Note);
                 }).ToList());
         }).ToList();
@@ -69,7 +81,8 @@ public sealed class MealService(AppDbContext db) : IMealService
         var mustHave = items.Where(i => !i.IsOptional).ToList();
         var percent = mustHave.Count == 0 ? 100
             : (int)Math.Floor(Math.Min(1, mustHave.Min(i => i.AvailableQuantity / i.RequiredQuantity)) * 100);
-        return new(items.All(i => i.IsEnough), mustHave.All(i => i.IsEnough), percent, items);
+        return new(items.All(i => i.IsEnough), mustHave.All(i => i.IsEnough), percent, items,
+            all.Where(n => n.IsSkipped && !n.IsOptional).Select(n => SkipWarning(n.Name, n.RecipeName)).ToList());
     }
 
     // Thêm phần thiếu của cả mâm vào danh sách đi chợ. Trả các mục vừa thêm.
@@ -97,6 +110,16 @@ public sealed class MealService(AppDbContext db) : IMealService
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result;
+    }
+
+    public static string SkipWarning(string ingredient, string recipe) =>
+        $"{ingredient} là thành phần chính của {recipe}, bỏ ra thì món sẽ khác vị gốc.";
+
+    // Lượng dùng trong một bước. Lấy một phần thì làm tròn cho dễ đong, ví dụ 30,15 ml thành 30 ml
+    public static decimal Part(decimal quantity, int percent)
+    {
+        var part = quantity * percent / 100;
+        return Math.Round(part, percent < 100 && part >= 10 ? 0 : 2, MidpointRounding.AwayFromZero);
     }
 
     // Nhân định lượng theo tỉ lệ, làm tròn 2 số lẻ

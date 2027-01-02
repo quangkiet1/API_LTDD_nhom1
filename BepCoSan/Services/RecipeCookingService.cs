@@ -7,7 +7,7 @@ namespace BepCoSan.Services;
 
 public sealed class RecipeCookingService(AppDbContext db, IRecipeStockService stock) : IRecipeCookingService
 {
-    public async Task<CookingResult> CookAsync(Guid userId, string recipeId, Guid requestId, CancellationToken cancellationToken)
+    public async Task<CookingResult> CookAsync(Guid userId, string recipeId, Guid requestId, List<string>? skip, CancellationToken cancellationToken)
     {
         recipeId = recipeId.Trim();
         if (requestId == Guid.Empty)
@@ -25,7 +25,7 @@ public sealed class RecipeCookingService(AppDbContext db, IRecipeStockService st
         }
 
         // Recompute inside the inventory write transaction; never trust a prior client check.
-        var check = await stock.CheckAsync(userId, recipeId, cancellationToken)
+        var check = await stock.CheckAsync(userId, recipeId, cancellationToken, skip)
             ?? throw new InventoryException(404, "recipe_not_found", "Công thức không tồn tại.");
         if (check.Code is not null || !check.IsEnough)
             return new(null, check);

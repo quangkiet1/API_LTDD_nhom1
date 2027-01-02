@@ -1,5 +1,6 @@
 ﻿-- DỮ LIỆU DEMO để xếp lịch: canh chua cá lóc + rau muống xào tỏi. Chạy sau 3_quy_chuan.sql. Chạy lại nhiều lần được.
 -- Số phút là ƯỚC LƯỢNG cho khẩu phần gốc (canh 4 người, rau 3 người), bấm giờ thật rồi sửa ở mục 1.
+-- Mục 4 (thành phần chính, phụ) áp dụng cho cả 11 món.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
@@ -34,35 +35,91 @@ FROM RecipeSteps s JOIN @Buoc b ON b.RecipeId = s.RecipeId AND b.StepOrder = s.S
 INSERT INTO RecipeSteps (RecipeId, StepOrder, Content, ActiveFast, ActiveSlow, WaitMinutes, HeatLevel, HoldMinutes, DoneSign, CanOverlapPrevious)
 SELECT * FROM @Buoc b WHERE NOT EXISTS (SELECT 1 FROM RecipeSteps s WHERE s.RecipeId = b.RecipeId AND s.StepOrder = b.StepOrder);
 
--- 2. Bước nào dùng kỹ thuật nào
+-- 2. Kỹ thuật của từng bước, đúng thứ tự làm. Size để trống thì lấy cỡ chuẩn trong từ điển
 DELETE FROM RecipeStepTechniques WHERE RecipeId IN (SELECT RecipeId FROM @Buoc);
-INSERT INTO RecipeStepTechniques (RecipeId, StepOrder, TechniqueId) VALUES
-(N'canh_chua_ca_loc', 1, N'lam_sach_ca'),
-(N'canh_chua_ca_loc', 1, N'cat_khuc'),
-(N'canh_chua_ca_loc', 2, N'cat_mui'),
-(N'canh_chua_ca_loc', 2, N'thai_lat'),
-(N'canh_chua_ca_loc', 2, N'cat_xeo'),
-(N'canh_chua_ca_loc', 2, N'cat_nho'),
-(N'canh_chua_ca_loc', 2, N'bam'),
-(N'canh_chua_ca_loc', 3, N'phi_thom'),
-(N'canh_chua_ca_loc', 5, N'dam'),
-(N'canh_chua_ca_loc', 7, N'hot_bot'),
-(N'canh_chua_ca_loc', 9, N'nem_nem'),
-(N'rau_muong_xao_toi', 1, N'nhat_rau'),
-(N'rau_muong_xao_toi', 1, N'cat_khuc'),
-(N'rau_muong_xao_toi', 1, N'dap_dap'),
-(N'rau_muong_xao_toi', 1, N'bam'),
-(N'rau_muong_xao_toi', 3, N'chan'),
-(N'rau_muong_xao_toi', 4, N'ngam_lanh'),
-(N'rau_muong_xao_toi', 5, N'phi_thom'),
-(N'rau_muong_xao_toi', 6, N'xao');
+INSERT INTO RecipeStepTechniques (RecipeId, StepOrder, SortOrder, TechniqueId, IngredientId, Size) VALUES
+(N'canh_chua_ca_loc', 1, 1, N'lam_sach_ca', N'ca_loc', NULL),
+(N'canh_chua_ca_loc', 1, 2, N'cat_khuc', N'ca_loc', N'dày 3 cm'),
+(N'canh_chua_ca_loc', 2, 1, N'cat_mui', N'ca_chua', NULL),
+(N'canh_chua_ca_loc', 2, 2, N'thai_lat', N'thom', N'dày 1 cm'),
+(N'canh_chua_ca_loc', 2, 3, N'cat_xeo', N'dau_bap', NULL),
+(N'canh_chua_ca_loc', 2, 4, N'cat_nho', N'rau_ngo', NULL),
+(N'canh_chua_ca_loc', 2, 5, N'thai_lat', N'ot', NULL),
+(N'canh_chua_ca_loc', 2, 6, N'bam', N'toi', NULL),
+(N'canh_chua_ca_loc', 3, 1, N'phi_thom', N'toi', NULL),
+(N'canh_chua_ca_loc', 5, 1, N'dam', N'me', NULL),
+(N'canh_chua_ca_loc', 7, 1, N'hot_bot', NULL, NULL),
+(N'canh_chua_ca_loc', 9, 1, N'nem_nem', NULL, NULL),
+(N'rau_muong_xao_toi', 1, 1, N'nhat_rau', N'rau_muong', NULL),
+(N'rau_muong_xao_toi', 1, 2, N'cat_khuc', N'rau_muong', NULL),
+(N'rau_muong_xao_toi', 1, 3, N'dap_dap', N'toi', NULL),
+(N'rau_muong_xao_toi', 1, 4, N'bam', N'toi', NULL),
+(N'rau_muong_xao_toi', 3, 1, N'chan', N'rau_muong', NULL),
+(N'rau_muong_xao_toi', 4, 1, N'ngam_lanh', N'rau_muong', NULL),
+(N'rau_muong_xao_toi', 5, 1, N'phi_thom', N'toi', NULL),
+(N'rau_muong_xao_toi', 6, 1, N'xao', N'rau_muong', NULL);
+
+-- Nguyên liệu dùng ở từng bước. Percent: bước này dùng bao nhiêu % định lượng của món
+DELETE FROM RecipeStepIngredients WHERE RecipeId IN (SELECT RecipeId FROM @Buoc);
+INSERT INTO RecipeStepIngredients (RecipeId, StepOrder, IngredientId, [Percent]) VALUES
+(N'canh_chua_ca_loc', 1, N'ca_loc', 100),
+(N'canh_chua_ca_loc', 1, N'muoi', 100),
+(N'canh_chua_ca_loc', 2, N'ca_chua', 100),
+(N'canh_chua_ca_loc', 2, N'thom', 100),
+(N'canh_chua_ca_loc', 2, N'dau_bap', 100),
+(N'canh_chua_ca_loc', 2, N'gia_do', 100),
+(N'canh_chua_ca_loc', 2, N'rau_ngo', 100),
+(N'canh_chua_ca_loc', 2, N'ot', 100),
+(N'canh_chua_ca_loc', 2, N'toi', 100),
+(N'canh_chua_ca_loc', 3, N'dau_an', 100),
+(N'canh_chua_ca_loc', 3, N'toi', 100),
+(N'canh_chua_ca_loc', 5, N'me', 100),
+(N'canh_chua_ca_loc', 6, N'ca_loc', 100),
+(N'canh_chua_ca_loc', 8, N'thom', 100),
+(N'canh_chua_ca_loc', 8, N'ca_chua', 100),
+(N'canh_chua_ca_loc', 8, N'dau_bap', 100),
+(N'canh_chua_ca_loc', 9, N'nuoc_mam', 67),
+(N'canh_chua_ca_loc', 9, N'duong', 67),
+(N'canh_chua_ca_loc', 10, N'gia_do', 100),
+(N'canh_chua_ca_loc', 10, N'rau_ngo', 100),
+(N'canh_chua_ca_loc', 10, N'ot', 100),
+(N'rau_muong_xao_toi', 1, N'rau_muong', 100),
+(N'rau_muong_xao_toi', 1, N'toi', 100),
+(N'rau_muong_xao_toi', 2, N'muoi', 100),
+(N'rau_muong_xao_toi', 3, N'rau_muong', 100),
+(N'rau_muong_xao_toi', 4, N'rau_muong', 100),
+(N'rau_muong_xao_toi', 5, N'dau_an', 100),
+(N'rau_muong_xao_toi', 5, N'toi', 50),
+(N'rau_muong_xao_toi', 6, N'rau_muong', 100),
+(N'rau_muong_xao_toi', 6, N'dau_hao', 100),
+(N'rau_muong_xao_toi', 6, N'nuoc_mam', 100),
+(N'rau_muong_xao_toi', 7, N'toi', 50);
 
 -- 3. Thời gian chung của món = nấu nhanh, một mình món đó
 UPDATE Recipes SET CookTimeMinutes = 51 WHERE RecipeId = N'canh_chua_ca_loc';
 UPDATE Recipes SET CookTimeMinutes = 18 WHERE RecipeId = N'rau_muong_xao_toi';
 
--- 4. Nguyên liệu thiếu vẫn nấu được, áp dụng cho mọi món
-UPDATE RecipeIngredients SET IsOptional = 1 WHERE IngredientId IN (N'ot', N'hanh_la', N'rau_ngo', N'tieu');
+-- Nhiều người ăn thì các bước này lâu hơn: sơ chế, đun nước
+UPDATE RecipeSteps SET ScalesWithServings = 1
+WHERE (RecipeId = N'canh_chua_ca_loc' AND StepOrder IN (1, 2, 4)) OR (RecipeId = N'rau_muong_xao_toi' AND StepOrder = 1);
+
+-- 4. Thành phần phụ (bỏ được, món vẫn ra món) của từng món. Không có trong danh sách này là thành phần chính
+DECLARE @Phu TABLE (RecipeId nvarchar(80), IngredientId nvarchar(64));
+INSERT INTO @Phu VALUES
+(N'thit_kho_trung', N'ot'), (N'thit_kho_trung', N'tieu'), (N'thit_kho_trung', N'hanh_tim'), (N'thit_kho_trung', N'toi'),
+(N'ga_kho_sa', N'ot'), (N'ga_kho_sa', N'tieu'), (N'ga_kho_sa', N'hanh_tim'), (N'ga_kho_sa', N'toi'), (N'ga_kho_sa', N'bot_nghe'),
+(N'canh_chua_ca_loc', N'ca_chua'), (N'canh_chua_ca_loc', N'thom'), (N'canh_chua_ca_loc', N'dau_bap'), (N'canh_chua_ca_loc', N'gia_do'), (N'canh_chua_ca_loc', N'rau_ngo'), (N'canh_chua_ca_loc', N'toi'), (N'canh_chua_ca_loc', N'ot'), (N'canh_chua_ca_loc', N'dau_an'),
+(N'canh_kho_qua_nhoi_thit', N'moc_nhi'), (N'canh_kho_qua_nhoi_thit', N'hanh_tim'), (N'canh_kho_qua_nhoi_thit', N'hanh_la'), (N'canh_kho_qua_nhoi_thit', N'tieu'), (N'canh_kho_qua_nhoi_thit', N'duong'),
+(N'rau_muong_xao_toi', N'dau_hao'), (N'rau_muong_xao_toi', N'muoi'),
+(N'bo_luc_lac', N'hanh_tay'), (N'bo_luc_lac', N'xa_lach'), (N'bo_luc_lac', N'ca_chua'), (N'bo_luc_lac', N'dua_leo'), (N'bo_luc_lac', N'tieu'), (N'bo_luc_lac', N'chanh'), (N'bo_luc_lac', N'duong'),
+(N'trung_chien_hanh', N'hanh_la'), (N'trung_chien_hanh', N'tieu'),
+(N'com_chien_lap_xuong', N'trung_ga'), (N'com_chien_lap_xuong', N'hanh_tim'), (N'com_chien_lap_xuong', N'hanh_la'), (N'com_chien_lap_xuong', N'tieu'),
+(N'dau_hu_sot_ca_chua', N'hanh_tim'), (N'dau_hu_sot_ca_chua', N'hanh_la'), (N'dau_hu_sot_ca_chua', N'tieu'), (N'dau_hu_sot_ca_chua', N'duong'),
+(N'goi_cuon', N'rau_thom'), (N'goi_cuon', N'dau_phong'),
+(N'ca_bop_kho', N'ot'), (N'ca_bop_kho', N'tieu'), (N'ca_bop_kho', N'hanh_la'), (N'ca_bop_kho', N'hanh_tim'), (N'ca_bop_kho', N'toi');
+UPDATE ri SET IsOptional = CASE WHEN p.IngredientId IS NULL THEN 0 ELSE 1 END
+FROM RecipeIngredients ri LEFT JOIN @Phu p ON p.RecipeId = ri.RecipeId AND p.IngredientId = ri.IngredientId
+WHERE ri.RecipeId IN (SELECT RecipeId FROM @Phu);
 
 -- 5. Nguyên liệu thay thế. Ratio: 1 đơn vị gốc đổi ra bao nhiêu đơn vị thay
 DECLARE @Thay TABLE (IngredientId nvarchar(64), SubstituteId nvarchar(64), Ratio decimal(10,4), Note nvarchar(200));

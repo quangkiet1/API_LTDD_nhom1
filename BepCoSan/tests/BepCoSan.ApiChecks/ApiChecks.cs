@@ -148,6 +148,10 @@ internal sealed partial class ApiChecks : IAsyncDisposable
         try
         {
             // Only delete exact keys created by this run. Never touch existing accounts/catalog entries.
+            // Xóa buổi nấu và lần xác nhận trước, vì chúng giữ không cho xóa món của khách
+            await _db.CookingSessions.Where(s => _users.Contains(s.UserId)).ExecuteDeleteAsync();
+            await _db.CookingConfirmations.Where(c => _users.Contains(c.UserId)).ExecuteDeleteAsync();
+            await _db.Recipes.Where(r => r.OwnerId != null && _users.Contains(r.OwnerId.Value)).ExecuteDeleteAsync();
             if (_users.Count > 0) await _db.Users.Where(u => _users.Contains(u.UserId)).ExecuteDeleteAsync();
             await RemoveMealFixturesAsync();
             await _db.Recipes.Where(r => r.RecipeId == Recipe || r.RecipeId == EmptyRecipe).ExecuteDeleteAsync();

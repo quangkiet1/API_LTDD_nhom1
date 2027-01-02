@@ -31,6 +31,8 @@ builder.Services.AddScoped<IShoppingService, ShoppingService>();
 builder.Services.AddScoped<IRecipeCookingService, RecipeCookingService>();
 builder.Services.AddScoped<IMealService, MealService>();
 builder.Services.AddScoped<ICookingSessionService, CookingSessionService>();
+builder.Services.AddScoped<IUserRecipeService, UserRecipeService>();
+builder.Services.AddScoped<ISuggestionService, SuggestionService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddExceptionHandler<InventoryExceptionHandler>();
 builder.Services.AddProblemDetails();

@@ -2,6 +2,7 @@
 using BepCoSan.Models;
 using Microsoft.EntityFrameworkCore;
 using BepCoSan.Dtos;
+using BepCoSan.Services;
 namespace BepCoSan.Repositories;
 
 public class RecipeRepository : IRecipeRepository
@@ -13,22 +14,25 @@ public class RecipeRepository : IRecipeRepository
         _db = db;
     }
 
-    public async Task<List<RecipeListItemDto>> GetAllAsync()
+    public async Task<List<RecipeListItemDto>> GetAllAsync(Guid? userId)
     {
         return await _db.Recipes
             .AsNoTracking()
+            .VisibleTo(userId)
             .OrderBy(recipe => recipe.Name)
             .Select(r => new RecipeListItemDto(r.RecipeId, r.Name, r.Category, r.CookTimeMinutes, r.Servings,
                 r.Difficulty, r.Description, r.ImageAsset,
                 _db.RecipeSteps.Any(s => s.RecipeId == r.RecipeId) &&
                 !_db.RecipeSteps.Any(s => s.RecipeId == r.RecipeId &&
-                    (s.ActiveFast == null || s.ActiveSlow == null || s.WaitMinutes == null || s.HoldMinutes == null))))
+                    (s.ActiveFast == null || s.ActiveSlow == null || s.WaitMinutes == null || s.HoldMinutes == null)),
+                r.OwnerId != null, _db.FavoriteRecipes.Any(f => f.UserId == userId && f.RecipeId == r.RecipeId)))
             .ToListAsync();
     }
-    public async Task<RecipeDetailDto?> GetByIdAsync(string recipeId)
+    public async Task<RecipeDetailDto?> GetByIdAsync(string recipeId, Guid? userId)
     {
         var recipe = await _db.Recipes
             .AsNoTracking()
+            .VisibleTo(userId)
             .SingleOrDefaultAsync(r => r.RecipeId == recipeId);
 
         if (recipe is null)
@@ -62,9 +66,13 @@ public class RecipeRepository : IRecipeRepository
                 s.Heat == null ? null : new HeatLevelDto(s.Heat.Level, s.Heat.Name, s.Heat.WaterSign, s.Heat.ImageAsset),
                 s.DoneSign,
                 s.CanOverlapPrevious,
-                s.Techniques.OrderBy(t => t.Technique.Name)
-                    .Select(t => new TechniqueDto(t.TechniqueId, t.Technique.Name, t.Technique.Group, t.Technique.Size,
-                        t.Technique.Description, t.Technique.ImageAsset)).ToList()))
+                s.ScalesWithServings,
+                s.Techniques.OrderBy(t => t.SortOrder)
+                    .Select(t => new StepTechniqueDto(t.TechniqueId, t.Technique.Name, t.Technique.Group, t.Size ?? t.Technique.Size,
+                        t.Technique.Description, t.Technique.ImageAsset, t.IngredientId, t.Ingredient!.Name)).ToList(),
+                s.Ingredients.OrderBy(i => i.RecipeIngredient.Ingredient.Name)
+                    .Select(i => new StepIngredientDto(i.IngredientId, i.RecipeIngredient.Ingredient.Name, i.RecipeIngredient.Ingredient.Unit,
+                        MealService.Part(i.RecipeIngredient.Quantity, i.Percent), i.Percent, false)).ToList()))
             .ToListAsync();
 
         return new RecipeDetailDto(
@@ -79,6 +87,8 @@ public class RecipeRepository : IRecipeRepository
             ingredients,
             steps,
             steps.Count > 0 && steps.All(s => s.ActiveFast is not null && s.ActiveSlow is not null
-                && s.WaitMinutes is not null && s.HoldMinutes is not null));
+                && s.WaitMinutes is not null && s.HoldMinutes is not null),
+            recipe.OwnerId is not null,
+            userId is not null && await _db.FavoriteRecipes.AnyAsync(f => f.UserId == userId && f.RecipeId == recipe.RecipeId));
     }
 }

@@ -17,4 +17,7 @@ public sealed class JwtOptions
 
     [Range(1, 1440)]
     public int AccessTokenMinutes { get; set; } = 60;
+
+    [Range(1, 365)]
+    public int RefreshTokenDays { get; set; } = 90;   // không mở app quá số ngày này thì phải đăng nhập lại
 }

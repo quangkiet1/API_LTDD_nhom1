@@ -1,0 +1,575 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+
+namespace BepCoSan.ApiChecks;
+
+// KHACH: các chức năng của khách. Mỗi ca có mã, chạy hết rồi mới báo, và ghi kết quả ra tests/TEST_CASE.md
+// Cần nạp đủ DuLieu 1 đến 4 trước khi chạy.
+internal sealed partial class ApiChecks
+{
+    private sealed record CaseResult(string Code, string Title, string Expected, string Actual, bool Passed);
+
+    private readonly List<CaseResult> _cases = [];
+    private const string Canh = "canh_chua_ca_loc";
+    private const string Rau = "rau_muong_xao_toi";
+
+    // Chạy một ca. Nhận: mã, việc kiểm tra, kết quả mong đợi, hàm trả về (đạt hay không, kết quả thật)
+    private async Task CaseAsync(string code, string title, string expected, Func<Task<(bool, string)>> run)
+    {
+        (bool Passed, string Actual) result;
+        try { result = await run(); }
+        catch (Exception e) { result = (false, $"{e.GetType().Name}: {e.Message}"); }
+        _cases.Add(new(code, title, expected, result.Actual, result.Passed));
+        Console.WriteLine($"{(result.Passed ? "PASS" : "FAIL")}: {code} {title} -> {result.Actual}");
+    }
+
+    // Ca chỉ cần đúng mã HTTP (và mã lỗi nếu có)
+    private Task StatusAsync(string code, string title, int status, HttpMethod method, string path, object? body = null, Session? user = null, string? error = null) =>
+        CaseAsync(code, title, error is null ? $"HTTP {status}" : $"HTTP {status}, {error}", async () =>
+        {
+            var reply = await SendAsync(method, path, body, user);
+            var actual = error is null ? null : Text(reply.Body, "code");
+            return (reply.Status == status && actual == error, actual is null ? $"HTTP {reply.Status}" : $"HTTP {reply.Status}, {actual}");
+        });
+
+    private static string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    private static bool Flag(JsonElement e, string name) => e.GetProperty(name).GetBoolean();
+    private static decimal Num(JsonElement e, string name) => e.GetProperty(name).GetDecimal();
+    private static List<JsonElement> Items(JsonElement e, string? name = null) => [.. (name is null ? e : e.GetProperty(name)).EnumerateArray()];
+    private async Task<JsonElement> GetAsync(string path, Session? user = null) => (await SendAsync(HttpMethod.Get, path, null, user)).Body;
+
+    // Đổ tủ: đủ nguyên liệu của một món nhân với số lần, trừ các mã trong without
+    private async Task FillFridgeAsync(Session user, string recipe, int times = 1, string[]? without = null, string? expiry = null)
+    {
+        foreach (var i in Items(await GetAsync($"/api/recipes/{recipe}"), "ingredients"))
+        {
+            var id = Text(i, "ingredientId")!;
+            if (without?.Contains(id) == true) continue;
+            var body = new { ingredientId = id, quantity = Num(i, "quantity") * times, nearestExpiryDate = expiry };
+            if ((await SendAsync(HttpMethod.Post, "/api/fridge", body, user)).Status == 409)
+                await SendAsync(HttpMethod.Put, $"/api/fridge/{id}", new { body.quantity, body.nearestExpiryDate }, user);
+        }
+    }
+
+    private static object One(string recipe, int servings, params string[] skip) =>
+        new { recipes = new[] { new { recipeId = recipe, servings, skipIngredientIds = skip } } };
+
+    private static object SessionBody(string recipe, int servings, string mode = "fast", bool together = true, int burners = 2, params string[] skip) =>
+        new { mode, together, burners, recipes = new[] { new { recipeId = recipe, servings, skipIngredientIds = skip } } };
+
+    private async Task CancelAsync(Session user, JsonElement session) =>
+        await SendAsync(HttpMethod.Post, $"/api/cooking-sessions/{Text(session, "sessionId")}/cancel", null, user);
+
+    // Soạn đủ, bật bếp, bấm xong hết các việc. Trả: buổi nấu sau cùng
+    private async Task<JsonElement> CookAllAsync(Session user, JsonElement session)
+    {
+        var url = $"/api/cooking-sessions/{Text(session, "sessionId")}";
+        foreach (var i in Items(session, "ingredients").Where(i => !Flag(i, "isSkipped")))
+            await SendAsync(HttpMethod.Put, $"{url}/recipes/{Text(i, "recipeId")}/ingredients/{Text(i, "ingredientId")}", new { isPrepared = true }, user);
+        var started = await SendAsync(HttpMethod.Post, url + "/start", null, user);
+        Check(started.Status == 200, $"Không bật bếp được: {started.Body}");
+        var last = started.Body;
+        foreach (var t in Items(session, "tasks")) last = (await SendAsync(HttpMethod.Put, $"{url}/tasks/{t.GetProperty("taskOrder").GetInt32()}/done", null, user)).Body;
+        return last;
+    }
+
+    private static object NewRecipe(string name = "Trứng xào cà chua", string ingredient = "trung_ga", decimal quantity = 3, object? steps = null) => new
+    {
+        name, category = "Món xào", cookTimeMinutes = 15, servings = 2,
+        ingredients = new object[] { new { ingredientId = ingredient, quantity, isOptional = false }, new { ingredientId = "ca_chua", quantity = 2, isOptional = false }, new { ingredientId = "hanh_la", quantity = 10, isOptional = true } },
+        steps = steps ?? new object[]
+        {
+            new { content = "Cắt múi cà chua, đập trứng ra tô.", activeFast = 4, techniques = new[] { new { techniqueId = "cat_mui", ingredientId = "ca_chua" } }, ingredients = new[] { new { ingredientId = "ca_chua" } } },
+            new { content = "Xào cà chua rồi đổ trứng vào.", activeFast = 5, heatLevel = 2, doneSign = "Trứng vừa đông" },
+            new { content = "Tắt bếp, rắc hành lá.", activeFast = 1, heatLevel = 0 }
+        }
+    };
+
+    public async Task CustomerAsync()
+    {
+        Check(await _db.RecipeStepIngredients.AnyAsync(i => i.RecipeId == Canh), "Chưa nạp dữ liệu mẫu. Chạy DuLieu 1 đến 4 trước.");
+        await AccountCasesAsync();
+        var a = await RegisterAsync();
+        var b = await RegisterAsync();
+        await PermissionCasesAsync(a, b);
+        await FridgeCasesAsync(await RegisterAsync());
+        await RecipeCasesAsync(a, b);
+        await SuggestionCasesAsync(await RegisterAsync());
+        await SkipCasesAsync(await RegisterAsync());
+        await TimeCasesAsync(await RegisterAsync());
+        await HistoryCasesAsync(await RegisterAsync());
+        WriteReport();
+        var failed = _cases.Count(c => !c.Passed);
+        Check(failed == 0, $"{failed}/{_cases.Count} ca không đạt.");
+    }
+
+    private async Task AccountCasesAsync()
+    {
+        var email = $"{_prefix}.tk@example.invalid";
+        var password = Guid.NewGuid().ToString("N");
+        object Account(string mail, string pass, string name = "Khách") => new { displayName = name, email = mail, password = pass };
+        const string register = "/api/auth/register", login = "/api/auth/login", refresh = "/api/auth/refresh";
+
+        await CaseAsync("TK01", "Đăng ký tài khoản mới", "HTTP 201, không trả mật khẩu", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Post, register, Account(email, password));
+            if (r.Status == 201) _users.Add(r.Body.GetProperty("userId").GetGuid());
+            return (r.Status == 201 && !r.Body.GetRawText().Contains("assword"), $"HTTP {r.Status}");
+        });
+        await StatusAsync("TK02", "Đăng ký email đã có, viết hoa", 409, HttpMethod.Post, register, Account(email.ToUpperInvariant(), password));
+        await StatusAsync("TK03", "Đăng ký email sai dạng", 400, HttpMethod.Post, register, Account("khong-phai-email", password));
+        await StatusAsync("TK04", "Đăng ký mật khẩu 7 ký tự", 400, HttpMethod.Post, register, Account("x" + email, "1234567"));
+        await StatusAsync("TK05", "Đăng ký tên toàn khoảng trắng", 400, HttpMethod.Post, register, Account("x" + email, password, "   "));
+        await CaseAsync("TK06", "Đăng nhập sai mật khẩu và đăng nhập email lạ", "Cùng HTTP 401, cùng câu báo lỗi", async () =>
+        {
+            var wrong = await SendAsync(HttpMethod.Post, login, new { email, password = password + "x" });
+            var unknown = await SendAsync(HttpMethod.Post, login, new { email = "la" + email, password });
+            return (wrong.Status == 401 && unknown.Status == 401 && Text(wrong.Body, "title") == Text(unknown.Body, "title"), $"HTTP {wrong.Status} và {unknown.Status}");
+        });
+        var phone = (await SendAsync(HttpMethod.Post, login, new { email, password })).Body;
+        var tablet = (await SendAsync(HttpMethod.Post, login, new { email, password })).Body;
+        await CaseAsync("TK07", "Access token hỏng hoặc không có token", "HTTP 401", async () =>
+        {
+            var none = await SendAsync(HttpMethod.Get, "/api/auth/me");
+            var bad = await SendAsync(HttpMethod.Get, "/api/auth/me", null, new Session(Guid.Empty, Text(phone, "accessToken")![..^4] + "abcd"));
+            return (none.Status == 401 && bad.Status == 401, $"HTTP {none.Status} và {bad.Status}");
+        });
+        await CaseAsync("TK08", "Mở lại app, tự đăng nhập bằng refresh token", "HTTP 200, token mới dùng được, hạn dời thêm 90 ngày", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Post, refresh, new { refreshToken = Text(phone, "refreshToken") });
+            var me = await SendAsync(HttpMethod.Get, "/api/auth/me", null, new Session(Guid.Empty, Text(r.Body, "accessToken")!));
+            var days = (r.Body.GetProperty("refreshExpiresAt").GetDateTimeOffset() - DateTimeOffset.UtcNow).TotalDays;
+            return (r.Status == 200 && me.Status == 200 && days is > 89.9 and < 90.1, $"HTTP {r.Status}, hạn còn {days:0} ngày");
+        });
+        await StatusAsync("TK09", "Refresh token bịa", 401, HttpMethod.Post, refresh, new { refreshToken = new string('A', 64) });
+        await CaseAsync("TK10", "Database chỉ lưu mã băm của refresh token", "Không tìm thấy token gốc", async () =>
+        {
+            var raw = Text(phone, "refreshToken");
+            var found = await _db.RefreshTokens.AnyAsync(t => t.TokenHash == raw);
+            return (!found, found ? "Lưu token gốc" : "Chỉ có mã băm");
+        });
+        await CaseAsync("TK11", "Đăng xuất điện thoại, máy tính bảng vẫn dùng được", "Điện thoại 401, máy tính bảng 200", async () =>
+        {
+            await SendAsync(HttpMethod.Post, "/api/auth/logout", new { refreshToken = Text(phone, "refreshToken") });
+            var p = await SendAsync(HttpMethod.Post, refresh, new { refreshToken = Text(phone, "refreshToken") });
+            var t = await SendAsync(HttpMethod.Post, refresh, new { refreshToken = Text(tablet, "refreshToken") });
+            return (p.Status == 401 && t.Status == 200, $"{p.Status} và {t.Status}");
+        });
+        await CaseAsync("TK12", "Quá 90 ngày không mở app", "HTTP 401, phải đăng nhập lại", async () =>
+        {
+            var id = _users[^1];
+            await _db.RefreshTokens.Where(t => t.UserId == id).ExecuteUpdateAsync(s => s.SetProperty(t => t.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+            var r = await SendAsync(HttpMethod.Post, refresh, new { refreshToken = Text(tablet, "refreshToken") });
+            return (r.Status == 401, $"HTTP {r.Status}");
+        });
+    }
+
+    private async Task PermissionCasesAsync(Session a, Session b)
+    {
+        await CaseAsync("PQ01", "Gọi mọi API cá nhân mà không đăng nhập", "Tất cả HTTP 401", async () =>
+        {
+            var id = Guid.NewGuid();
+            (HttpMethod, string)[] apis =
+            [
+                (HttpMethod.Get, "/api/auth/me"), (HttpMethod.Get, "/api/fridge"), (HttpMethod.Post, "/api/fridge"), (HttpMethod.Put, "/api/fridge/toi"), (HttpMethod.Delete, "/api/fridge/toi"),
+                (HttpMethod.Get, "/api/shopping"), (HttpMethod.Post, "/api/shopping"), (HttpMethod.Put, "/api/shopping/toi"), (HttpMethod.Delete, "/api/shopping/toi"), (HttpMethod.Post, "/api/shopping/toi/bought"), (HttpMethod.Post, "/api/shopping/from-meal"),
+                (HttpMethod.Get, $"/api/recipes/{Canh}/check"), (HttpMethod.Post, "/api/recipes/check-many"), (HttpMethod.Post, $"/api/recipes/{Canh}/cooked"), (HttpMethod.Get, "/api/recipes/suggestions"),
+                (HttpMethod.Post, "/api/recipes"), (HttpMethod.Put, $"/api/recipes/{Canh}"), (HttpMethod.Delete, $"/api/recipes/{Canh}"),
+                (HttpMethod.Get, "/api/favorites"), (HttpMethod.Put, $"/api/favorites/{Canh}"), (HttpMethod.Delete, $"/api/favorites/{Canh}"), (HttpMethod.Get, "/api/cooking-history"),
+                (HttpMethod.Post, "/api/cooking-sessions"), (HttpMethod.Get, "/api/cooking-sessions/current"), (HttpMethod.Get, $"/api/cooking-sessions/{id}"), (HttpMethod.Post, $"/api/cooking-sessions/{id}/start"),
+                (HttpMethod.Put, $"/api/cooking-sessions/{id}/tasks/1/done"), (HttpMethod.Post, $"/api/cooking-sessions/{id}/busy"), (HttpMethod.Post, $"/api/cooking-sessions/{id}/cancel"), (HttpMethod.Put, $"/api/cooking-sessions/{id}/recipes/{Canh}/ingredients/me")
+            ];
+            var open = new List<string>();
+            foreach (var (method, path) in apis)
+                if ((await SendAsync(method, path, method == HttpMethod.Get || method == HttpMethod.Delete ? null : new { })).Status != 401) open.Add($"{method} {path}");
+            return (open.Count == 0, open.Count == 0 ? $"{apis.Length}/{apis.Length} API trả 401" : string.Join(", ", open));
+        });
+        var mine = Text((await SendAsync(HttpMethod.Post, "/api/recipes", NewRecipe(), a)).Body, "recipeId")!;
+        await CaseAsync("PQ02", "Người khác xem, sửa, xóa, so tủ, nấu, thích món riêng của mình", "Tất cả HTTP 404", async () =>
+        {
+            var codes = new List<int>
+            {
+                (await SendAsync(HttpMethod.Get, $"/api/recipes/{mine}")).Status, (await SendAsync(HttpMethod.Get, $"/api/recipes/{mine}", null, b)).Status,
+                (await SendAsync(HttpMethod.Put, $"/api/recipes/{mine}", NewRecipe(), b)).Status, (await SendAsync(HttpMethod.Delete, $"/api/recipes/{mine}", null, b)).Status,
+                (await SendAsync(HttpMethod.Get, $"/api/recipes/{mine}/check", null, b)).Status, (await SendAsync(HttpMethod.Post, "/api/recipes/check-many", One(mine, 2), b)).Status,
+                (await SendAsync(HttpMethod.Post, $"/api/recipes/{mine}/cooked", new { requestId = Guid.NewGuid() }, b)).Status,
+                (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(mine, 2), b)).Status, (await SendAsync(HttpMethod.Put, $"/api/favorites/{mine}", null, b)).Status
+            };
+            return (codes.All(c => c == 404), string.Join(", ", codes));
+        });
+        await CaseAsync("PQ03", "Món riêng có lẫn vào danh sách, gợi ý của người khác không", "Chỉ chủ món thấy", async () =>
+        {
+            bool Has(JsonElement list) => Items(list).Any(r => Text(r, "recipeId") == mine);
+            var own = Has(await GetAsync("/api/recipes", a));
+            var leak = Has(await GetAsync("/api/recipes", b)) || Has(await GetAsync("/api/recipes")) || Has(await GetAsync("/api/recipes/suggestions", b));
+            return (own && !leak, $"Chủ thấy: {own}, lộ ra ngoài: {leak}");
+        });
+        await StatusAsync("PQ04", "Khách sửa món có sẵn của app", 403, HttpMethod.Put, $"/api/recipes/{Canh}", NewRecipe(), a, "recipe_read_only");
+        await StatusAsync("PQ05", "Khách xóa món có sẵn của app", 403, HttpMethod.Delete, $"/api/recipes/{Canh}", null, a, "recipe_read_only");
+    }
+
+    private async Task FridgeCasesAsync(Session u)
+    {
+        await CaseAsync("TL01", "Thêm số lượng 0, âm, 3 số lẻ, quá lớn", "Tất cả HTTP 400", async () =>
+        {
+            var codes = new List<int>();
+            foreach (var quantity in new[] { 0m, -5m, 1.234m, 100000000m })
+                codes.Add((await SendAsync(HttpMethod.Post, "/api/fridge", new { ingredientId = "toi", quantity }, u)).Status);
+            return (codes.All(c => c == 400), string.Join(", ", codes));
+        });
+        await StatusAsync("TL02", "Thêm nguyên liệu không có trong danh mục", 404, HttpMethod.Post, "/api/fridge", new { ingredientId = "khong_co", quantity = 1 }, u);
+        await StatusAsync("TL03", "Thêm tỏi lần đầu", 201, HttpMethod.Post, "/api/fridge", new { ingredientId = "toi", quantity = 50 }, u);
+        await StatusAsync("TL04", "Thêm tỏi khi tủ đang còn tỏi", 409, HttpMethod.Post, "/api/fridge", new { ingredientId = "toi", quantity = 10 }, u);
+        await CaseAsync("TL05", "Nấu hết rồi thêm lại đồ đang còn 0", "HTTP 201, số mới là 20", async () =>
+        {
+            await FillFridgeAsync(u, Rau);
+            await SendAsync(HttpMethod.Put, "/api/fridge/rau_muong", new { quantity = 500 }, u);
+            var cooked = await SendAsync(HttpMethod.Post, $"/api/recipes/{Rau}/cooked", new { requestId = Guid.NewGuid() }, u);
+            var before = await StockAsync(u, "rau_muong");
+            var r = await SendAsync(HttpMethod.Post, "/api/fridge", new { ingredientId = "rau_muong", quantity = 20 }, u);
+            return (cooked.Status == 200 && before == 0 && r.Status == 201 && await StockAsync(u, "rau_muong") == 20, $"HTTP {r.Status}, từ {before:0} thành {await StockAsync(u, "rau_muong"):0}");
+        });
+        await CaseAsync("TL06", "Đồ đã hết hạn có được tính là đủ không", "Không tính, báo riêng số đã hết hạn", async () =>
+        {
+            await FillFridgeAsync(u, Rau, expiry: "2020-01-01");
+            var check = await GetAsync($"/api/recipes/{Rau}/check", u);
+            var item = Find(check.GetProperty("ingredients"), "ingredientId", "rau_muong");
+            return (!Flag(check, "isEnough") && Num(item, "availableQuantity") == 0 && Num(item, "expiredQuantity") == 500, $"Có {Num(item, "availableQuantity"):0} g, hết hạn {Num(item, "expiredQuantity"):0} g");
+        });
+        await CaseAsync("TL07", "Mua rau mới khi rau cũ đã hết hạn", "Bỏ 500 g cũ, tủ còn 300 g với hạn mới", async () =>
+        {
+            await SendAsync(HttpMethod.Post, "/api/shopping", new { ingredientId = "rau_muong", quantity = 300 }, u);
+            var r = (await SendAsync(HttpMethod.Post, "/api/shopping/rau_muong/bought", new { quantity = 300, expiryDate = "2099-05-01" }, u)).Body;
+            var item = Find(await GetAsync("/api/fridge", u), "ingredientId", "rau_muong");
+            return (Num(r, "discardedQuantity") == 500 && Num(item, "quantity") == 300 && Text(item, "nearestExpiryDate") == "2099-05-01", $"Bỏ {Num(r, "discardedQuantity"):0} g, còn {Num(item, "quantity"):0} g, hạn {Text(item, "nearestExpiryDate")}");
+        });
+        await CaseAsync("TL08", "Mua thêm rau có hạn xa hơn rau đang có", "Giữ hạn gần nhất", async () =>
+        {
+            await SendAsync(HttpMethod.Post, "/api/shopping", new { ingredientId = "rau_muong", quantity = 100 }, u);
+            await SendAsync(HttpMethod.Post, "/api/shopping/rau_muong/bought", new { quantity = 100, expiryDate = "2099-09-09" }, u);
+            var item = Find(await GetAsync("/api/fridge", u), "ingredientId", "rau_muong");
+            return (Num(item, "quantity") == 400 && Text(item, "nearestExpiryDate") == "2099-05-01", $"{Num(item, "quantity"):0} g, hạn {Text(item, "nearestExpiryDate")}");
+        });
+    }
+
+    private async Task RecipeCasesAsync(Session a, Session b)
+    {
+        var canh = await GetAsync($"/api/recipes/{Canh}");
+        var steps = Items(canh, "steps");
+        await CaseAsync("MA01", "Kỹ thuật trong bước 1 canh chua đúng thứ tự làm", "Làm sạch cá, Cắt khúc", async () =>
+        {
+            await Task.CompletedTask;
+            var names = string.Join(", ", Items(steps[0], "techniques").Select(t => Text(t, "name")));
+            return (names == "Làm sạch cá, Cắt khúc", names);
+        });
+        await CaseAsync("MA02", "Cỡ cắt theo đúng nguyên liệu", "Cá dày 3 cm, thơm dày 1 cm, ớt dày 3 mm", async () =>
+        {
+            await Task.CompletedTask;
+            string? Size(int step, string id) => Text(Items(steps[step], "techniques").Last(t => Text(t, "ingredientId") == id), "size");
+            var text = $"Cá {Size(0, "ca_loc")}, thơm {Size(1, "thom")}, ớt {Size(1, "ot")}";
+            return (text == "Cá dày 3 cm, thơm dày 1 cm, ớt dày 3 mm", text);
+        });
+        await CaseAsync("MA03", "Bước nêm ghi rõ lượng", "Nước mắm 30 ml, đường 20 g", async () =>
+        {
+            await Task.CompletedTask;
+            var list = Items(steps[8], "ingredients");
+            var fish = list.Single(i => Text(i, "ingredientId") == "nuoc_mam");
+            var sugar = list.Single(i => Text(i, "ingredientId") == "duong");
+            return (Num(fish, "quantity") == 30 && Num(sugar, "quantity") == 20, $"Nước mắm {Num(fish, "quantity"):0} ml, đường {Num(sugar, "quantity"):0} g");
+        });
+        var id = "";
+        await CaseAsync("MA04", "Khách thêm món, chỉ nhập số phút nhanh", "HTTP 201, tự điền số còn lại, xếp lịch được", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Post, "/api/recipes", NewRecipe(), a);
+            id = Text(r.Body, "recipeId")!;
+            var first = Items(r.Body, "steps")[0];
+            return (r.Status == 201 && Flag(r.Body, "isMine") && Flag(r.Body, "hasTiming") && Num(first, "activeSlow") == 6, $"HTTP {r.Status}, nhanh 4 phút, chậm {Num(first, "activeSlow")} phút");
+        });
+        await CaseAsync("MA05", "Thêm món với dữ liệu sai (9 kiểu)", "Tất cả HTTP 400", async () =>
+        {
+            object Steps(object step) => new[] { step };
+            object[] bad =
+            [
+                NewRecipe(name: " "), NewRecipe(quantity: 0), NewRecipe(ingredient: "khong_co"), NewRecipe(ingredient: "ca_chua"), NewRecipe(steps: Array.Empty<object>()),
+                NewRecipe(steps: new object?[] { null }), NewRecipe(steps: Steps(new { content = "x", techniques = new[] { new { techniqueId = "khong_co" } } })),
+                NewRecipe(steps: Steps(new { content = "x", ingredients = new[] { new { ingredientId = "toi" } } })), NewRecipe(steps: Steps(new { content = "x", activeFast = 5, activeSlow = 2 }))
+            ];
+            var codes = new List<int>();
+            foreach (var body in bad) codes.Add((await SendAsync(HttpMethod.Post, "/api/recipes", body, a)).Status);
+            return (codes.All(c => c == 400), string.Join(", ", codes));
+        });
+        await CaseAsync("MA06", "Khách sửa món của mình", "HTTP 200, giữ mã, đổi tên và số bước", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Put, $"/api/recipes/{id}", NewRecipe("Trứng xào mới", steps: new[] { new { content = "Xào hết lên.", activeFast = 5, heatLevel = 2 } }), a);
+            return (r.Status == 200 && Text(r.Body, "recipeId") == id && Text(r.Body, "name") == "Trứng xào mới" && Items(r.Body, "steps").Count == 1, $"HTTP {r.Status}, {Text(r.Body, "name")}, {Items(r.Body, "steps").Count} bước");
+        });
+        await CaseAsync("MA07", "Sửa, xóa món đang nấu dở", "Cùng HTTP 409", async () =>
+        {
+            var s = (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(id, 2), a)).Body;
+            var put = await SendAsync(HttpMethod.Put, $"/api/recipes/{id}", NewRecipe(), a);
+            var delete = await SendAsync(HttpMethod.Delete, $"/api/recipes/{id}", null, a);
+            await CancelAsync(a, s);
+            return (put.Status == 409 && delete.Status == 409, $"HTTP {put.Status} và {delete.Status}");
+        });
+        await CaseAsync("MA08", "Nấu món tự thêm từ đầu tới cuối, rồi sửa món", "Buổi nấu done, sửa được HTTP 200", async () =>
+        {
+            await FillFridgeAsyncFor(a, id);
+            var s = await CookAllAsync(a, (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(id, 2), a)).Body);
+            var put = await SendAsync(HttpMethod.Put, $"/api/recipes/{id}", NewRecipe(), a);
+            return (Text(s, "status") == "done" && put.Status == 200, $"{Text(s, "status")}, HTTP {put.Status}");
+        });
+        await CaseAsync("MA09", "Thích một món hai lần", "HTTP 204 cả hai, danh sách chỉ có 1 dòng", async () =>
+        {
+            var one = await SendAsync(HttpMethod.Put, $"/api/favorites/{id}", null, a);
+            var two = await SendAsync(HttpMethod.Put, $"/api/favorites/{id}", null, a);
+            var list = Items(await GetAsync("/api/favorites", a));
+            return (one.Status == 204 && two.Status == 204 && list.Count == 1 && Flag(await GetAsync($"/api/recipes/{id}", a), "isFavorite"), $"HTTP {one.Status}, {two.Status}, {list.Count} dòng");
+        });
+        await CaseAsync("MA10", "Thích món có sẵn, người khác có bị đánh dấu theo không", "Chỉ mình thấy dấu thích", async () =>
+        {
+            await SendAsync(HttpMethod.Put, $"/api/favorites/{Canh}", null, a);
+            var mine = Flag(await GetAsync($"/api/recipes/{Canh}", a), "isFavorite");
+            var other = Flag(await GetAsync($"/api/recipes/{Canh}", b), "isFavorite");
+            await SendAsync(HttpMethod.Delete, $"/api/favorites/{Canh}", null, a);
+            var after = Flag(await GetAsync($"/api/recipes/{Canh}", a), "isFavorite");
+            return (mine && !other && !after, $"Mình: {mine}, người khác: {other}, sau khi bỏ: {after}");
+        });
+        await StatusAsync("MA11", "Thích món không tồn tại", 404, HttpMethod.Put, "/api/favorites/khong_co", null, a, "recipe_not_found");
+        await CaseAsync("MA12", "Xóa món đã từng nấu", "HTTP 204, mất khỏi danh sách và yêu thích, lịch sử vẫn còn tên", async () =>
+        {
+            var r = await SendAsync(HttpMethod.Delete, $"/api/recipes/{id}", null, a);
+            var gone = (await SendAsync(HttpMethod.Get, $"/api/recipes/{id}", null, a)).Status == 404 && Items(await GetAsync("/api/favorites", a)).Count == 0;
+            var old = Items(Items(await GetAsync("/api/cooking-history", a), "items")[0], "recipes")[0];
+            return (r.Status == 204 && gone && Text(old, "recipeId") == id && !Flag(old, "isAvailable"), $"HTTP {r.Status}, đã ẩn: {gone}, lịch sử: {Text(old, "name")}");
+        });
+    }
+
+    private async Task FillFridgeAsyncFor(Session user, string recipe)
+    {
+        foreach (var i in Items(await GetAsync($"/api/recipes/{recipe}", user), "ingredients")) await SetStockAsync(user, Text(i, "ingredientId")!, Num(i, "quantity"));
+    }
+
+    private async Task SuggestionCasesAsync(Session u)
+    {
+        async Task<JsonElement> Suggest(string query = "") => await GetAsync("/api/recipes/suggestions" + query, u);
+        JsonElement Of(JsonElement list, string id) => Find(list, "recipeId", id);
+        await CaseAsync("GY01", "Gợi ý khi tủ trống", "Không món nào nấu được", async () =>
+        {
+            var list = Items(await Suggest());
+            return (list.Count >= 11 && list.All(r => !Flag(r, "canCook")), $"{list.Count} món, nấu được {list.Count(r => Flag(r, "canCook"))}");
+        });
+        await CaseAsync("GY02", "Tủ đủ đồ xào rau muống", "Rau muống đứng đầu, đủ 100%", async () =>
+        {
+            await FillFridgeAsync(u, Rau);
+            var first = Items(await Suggest())[0];
+            return (Text(first, "recipeId") == Rau && Flag(first, "isEnough") && Num(first, "matchPercent") == 100, $"{Text(first, "name")}, {Num(first, "matchPercent")}%");
+        });
+        await CaseAsync("GY03", "Thiếu dầu hào (thành phần phụ)", "Vẫn báo nấu được, ghi rõ thiếu dầu hào", async () =>
+        {
+            await SendAsync(HttpMethod.Delete, "/api/fridge/dau_hao", null, u);
+            var r = Of(await Suggest(), Rau);
+            var missing = Items(r, "missing");
+            return (Flag(r, "canCook") && !Flag(r, "isEnough") && missing.Count == 1 && Text(missing[0], "ingredientId") == "dau_hao", $"Nấu được: {Flag(r, "canCook")}, thiếu {string.Join(", ", missing.Select(m => Text(m, "name")))}");
+        });
+        await CaseAsync("GY04", "Cùng cái tủ đó nhưng nấu cho 6 người", "Không đủ, thiếu 500 g rau muống", async () =>
+        {
+            var r = Of(await Suggest("?servings=6"), Rau);
+            var rau = Find(r.GetProperty("missing"), "ingredientId", "rau_muong");
+            return (!Flag(r, "canCook") && Num(rau, "missingQuantity") == 500, $"Thiếu {Num(rau, "missingQuantity"):0} g");
+        });
+        await CaseAsync("GY05", "Rau muống còn 1 ngày là hết hạn", "Có tên trong mục sắp hết hạn", async () =>
+        {
+            await SendAsync(HttpMethod.Put, "/api/fridge/rau_muong", new { quantity = 500, nearestExpiryDate = DateTimeOffset.UtcNow.AddHours(7).AddDays(1).ToString("yyyy-MM-dd") }, u);
+            var soon = Of(await Suggest(), Rau).GetProperty("expiringSoon").EnumerateArray().Select(s => s.GetString()).ToList();
+            return (soon.Count == 1 && soon[0] == "Rau muống", string.Join(", ", soon));
+        });
+        await CaseAsync("GY06", "Rau muống đã hết hạn", "Không gợi ý là nấu được", async () =>
+        {
+            await SendAsync(HttpMethod.Put, "/api/fridge/rau_muong", new { quantity = 500, nearestExpiryDate = "2020-01-01" }, u);
+            var ok = Flag(Of(await Suggest(), Rau), "canCook");
+            return (!ok, $"Nấu được: {ok}");
+        });
+        await StatusAsync("GY07", "Gợi ý cho 0 người", 400, HttpMethod.Get, "/api/recipes/suggestions?servings=0", null, u);
+    }
+
+    private async Task SkipCasesAsync(Session u)
+    {
+        await FillFridgeAsync(u, Canh, 3, without: ["ot", "ca_loc"]);
+        await CaseAsync("BO01", "Thiếu cá: so tủ một món và so tủ cả mâm", "Cùng báo không nấu được", async () =>
+        {
+            var one = Flag(await GetAsync($"/api/recipes/{Canh}/check", u), "canCook");
+            var many = Flag((await SendAsync(HttpMethod.Post, "/api/recipes/check-many", One(Canh, 4), u)).Body, "canCook");
+            return (!one && !many, $"{one} và {many}");
+        });
+        await CaseAsync("BO02", "Người ăn dị ứng cá, chọn bỏ cá lóc", "Nấu được, kèm lời nhắc cá là thành phần chính", async () =>
+        {
+            var r = (await SendAsync(HttpMethod.Post, "/api/recipes/check-many", One(Canh, 4, "ca_loc"), u)).Body;
+            var warning = r.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()).SingleOrDefault();
+            return (Flag(r, "canCook") && warning?.Contains("Cá lóc") == true && !Items(r, "ingredients").Any(i => Text(i, "ingredientId") == "ca_loc"), warning ?? "Không có lời nhắc");
+        });
+        await CaseAsync("BO03", "Chỉ thiếu ớt (thành phần phụ)", "Cả hai API cùng báo nấu được", async () =>
+        {
+            await SendAsync(HttpMethod.Post, "/api/fridge", new { ingredientId = "ca_loc", quantity = 1800 }, u);
+            var one = Flag(await GetAsync($"/api/recipes/{Canh}/check", u), "canCook");
+            var many = Flag((await SendAsync(HttpMethod.Post, "/api/recipes/check-many", One(Canh, 4), u)).Body, "canCook");
+            return (one && many, $"{one} và {many}");
+        });
+        await CaseAsync("BO04", "Đi chợ sau khi chọn bỏ ớt", "Danh sách đi chợ không có ớt", async () =>
+        {
+            await SendAsync(HttpMethod.Post, "/api/shopping/from-meal", One(Canh, 4, "ot"), u);
+            var count = Items(await GetAsync("/api/shopping", u)).Count;
+            return (count == 0, $"{count} mục");
+        });
+        await StatusAsync("BO05", "Bỏ nguyên liệu món không có", 400, HttpMethod.Post, "/api/recipes/check-many", One(Canh, 4, "thit_bo"), u, "skip_ingredient_invalid");
+        await CaseAsync("BO06", "Bỏ hết nguyên liệu của món", "HTTP 409", async () =>
+        {
+            var all = Items(await GetAsync($"/api/recipes/{Canh}"), "ingredients").Select(i => Text(i, "ingredientId")!).ToArray();
+            var r = await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Canh, 4, skip: all), u);
+            return (r.Status == 409 && Text(r.Body, "code") == "all_ingredients_skipped", $"HTTP {r.Status}, {Text(r.Body, "code")}");
+        });
+        await CaseAsync("BO07", "Gửi danh sách món có phần tử rỗng vào 3 API", "Tất cả HTTP 400", async () =>
+        {
+            var codes = new List<int>();
+            foreach (var path in new[] { "/api/recipes/check-many", "/api/shopping/from-meal", "/api/cooking-sessions" })
+                codes.Add((await SendAsync(HttpMethod.Post, path, new { recipes = new object?[] { null }, mode = "fast", together = true, burners = 2 }, u)).Status);
+            return (codes.All(c => c == 400), string.Join(", ", codes));
+        });
+        await CaseAsync("BO08", "Nấu canh chua bỏ me và ớt, từ đầu tới cuối", "Bước dầm me cho bấm qua, ẩn việc thái ớt, không trừ me trong tủ", async () =>
+        {
+            var s = (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Canh, 4, skip: ["me", "ot"]), u)).Body;
+            var tasks = Items(s, "tasks");
+            var tamarind = Flag(tasks.Single(t => t.GetProperty("stepOrder").GetInt32() == 5), "canSkip");
+            var others = tasks.Count(t => Flag(t, "canSkip"));
+            var chili = Items(tasks.Single(t => t.GetProperty("stepOrder").GetInt32() == 2), "techniques").Any(t => Text(t, "ingredientId") == "ot");
+            var before = (Me: await StockAsync(u, "me"), Fish: await StockAsync(u, "ca_loc"));
+            var done = await CookAllAsync(u, s);
+            var after = (Me: await StockAsync(u, "me"), Fish: await StockAsync(u, "ca_loc"));
+            return (Text(done, "status") == "done" && tamarind && others == 1 && !chili && after.Me == before.Me && before.Fish - after.Fish == 600,
+                $"{Text(done, "status")}, bấm qua: {tamarind}, còn việc thái ớt: {chili}, me {before.Me:0}→{after.Me:0} g, cá {before.Fish:0}→{after.Fish:0} g");
+        });
+        await CaseAsync("BO09", "Đang soạn đồ thì bỏ thành phần chính rồi lấy lại", "HTTP 200, có lời nhắc rồi hết nhắc", async () =>
+        {
+            var s = (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Canh, 4), u)).Body;
+            var path = $"/api/cooking-sessions/{Text(s, "sessionId")}/recipes/{Canh}/ingredients/ca_loc";
+            var skip = await SendAsync(HttpMethod.Put, path, new { isSkipped = true }, u);
+            var back = await SendAsync(HttpMethod.Put, path, new { isSkipped = false }, u);
+            await CancelAsync(u, s);
+            var (n1, n2) = (skip.Body.GetProperty("warnings").GetArrayLength(), back.Body.GetProperty("warnings").GetArrayLength());
+            return (skip.Status == 200 && n1 == 1 && n2 == 0, $"HTTP {skip.Status}, lời nhắc {n1} rồi {n2}");
+        });
+        await CaseAsync("BO10", "Nhà hết me, thay bằng chanh, nấu cho 8 người", "Bước 5 ghi Chanh 4 quả", async () =>
+        {
+            var s = (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Canh, 8), u)).Body;
+            var r = await SendAsync(HttpMethod.Put, $"/api/cooking-sessions/{Text(s, "sessionId")}/recipes/{Canh}/ingredients/me", new { useIngredientId = "chanh" }, u);
+            await CancelAsync(u, s);
+            var item = Items(Items(r.Body, "tasks").Single(t => t.GetProperty("stepOrder").GetInt32() == 5), "ingredients").Single();
+            return (Text(item, "name") == "Chanh" && Num(item, "quantity") == 4, $"{Text(item, "name")} {Num(item, "quantity"):0} {Text(item, "unit")}");
+        });
+        await CaseAsync("BO11", "Bấm \"đã nấu\" nhanh, bỏ ớt", "HTTP 200, trừ cá 600 g", async () =>
+        {
+            var before = await StockAsync(u, "ca_loc");
+            var r = await SendAsync(HttpMethod.Post, $"/api/recipes/{Canh}/cooked", new { requestId = Guid.NewGuid(), skipIngredientIds = new[] { "ot" } }, u);
+            var used = before - await StockAsync(u, "ca_loc");
+            return (r.Status == 200 && used == 600, $"HTTP {r.Status}, trừ {used:0} g");
+        });
+    }
+
+    private async Task TimeCasesAsync(Session u)
+    {
+        var modes = await GetAsync("/api/cooking-modes");
+        async Task<(int Status, JsonElement Body)> Plan(int servings, string mode, bool together = true, int burners = 2, Session? user = null)
+        {
+            user ??= u;
+            var r = await SendAsync(HttpMethod.Post, "/api/cooking-sessions", new
+            {
+                mode, together, burners,
+                recipes = new[] { new { recipeId = Canh, servings }, new { recipeId = Rau, servings } }
+            }, user);
+            if (r.Status == 201) await CancelAsync(user, r.Body);
+            return (r.Status, r.Body);
+        }
+        int Active(JsonElement s, int step) => Items(s, "tasks").Single(t => Text(t, "recipeId") == Canh && t.GetProperty("stepOrder").GetInt32() == step).GetProperty("activeMinutes").GetInt32();
+        foreach (var (code, mode, minutes) in new[] { ("TG01", "fast", 8), ("TG02", "slow", 12) })
+        {
+            var index = Find(modes, "mode", mode).GetProperty("percentPerServing").GetInt32();
+            int Want(int servings) => (int)Math.Ceiling(minutes * Math.Max(50, 100 + index * (servings - 4)) / 100.0);
+            await CaseAsync(code, $"Làm cá cho 2, 4, 8 người, chế độ {mode} ({index}% mỗi người)", $"{Want(2)}, {Want(4)}, {Want(8)} phút", async () =>
+            {
+                var real = new[] { Active((await Plan(2, mode)).Body, 1), Active((await Plan(4, mode)).Body, 1), Active((await Plan(8, mode)).Body, 1) };
+                return (real.SequenceEqual([Want(2), Want(4), Want(8)]) && real[0] < real[1] && real[1] < real[2], string.Join(", ", real) + " phút");
+            });
+        }
+        await CaseAsync("TG03", "Phi tỏi cho 2 người và 8 người", "Cùng 2 phút, vì bước này không phụ thuộc số người", async () =>
+        {
+            var (few, many) = (Active((await Plan(2, "fast")).Body, 3), Active((await Plan(8, "fast")).Body, 3));
+            return (few == 2 && many == 2, $"{few} và {many} phút");
+        });
+        int[] sizes = [1, 2, 4, 8, 12, 20];
+        var users = new List<Session>();
+        foreach (var _ in sizes) users.Add(await RegisterAsync());
+        await CaseAsync("TG04", "Xếp lịch mâm 2 món cho 1, 2, 4, 8, 12, 20 người, đủ các chế độ và 1–2 bếp", "Xếp được hết, trừ ca TG05", async () =>
+        {
+            var found = await Task.WhenAll(sizes.Select(async (servings, i) =>
+            {
+                var results = new List<(string Name, int Status)>();
+                foreach (var mode in new[] { "fast", "slow" })
+                foreach (var together in new[] { true, false })
+                foreach (var burners in new[] { 1, 2 })
+                {
+                    if (servings == 20 && mode == "slow" && together && burners == 1) continue;
+                    results.Add(($"{servings} người {mode} xen kẽ={together} {burners} bếp", (await Plan(servings, mode, together, burners, users[i])).Status));
+                }
+                return results;
+            }));
+            var all = found.SelectMany(r => r).ToList();
+            var failed = all.Where(r => r.Status != 201).Select(r => r.Name).ToList();
+            return (failed.Count == 0, failed.Count == 0 ? $"{all.Count}/{all.Count} cách xếp được" : "Không xếp được: " + string.Join("; ", failed));
+        });
+        await CaseAsync("TG05", "20 người, nấu chậm xen kẽ, chỉ 1 bếp (rau chần để quá 60 phút)", "HTTP 409 schedule_not_found, nấu từng món thì HTTP 201", async () =>
+        {
+            var mixed = await Plan(20, "slow", true, 1);
+            var oneByOne = await Plan(20, "slow", false, 1);
+            return (mixed.Status == 409 && Text(mixed.Body, "code") == "schedule_not_found" && oneByOne.Status == 201, $"HTTP {mixed.Status} {Text(mixed.Body, "code")}, từng món HTTP {oneByOne.Status}");
+        });
+    }
+
+    private async Task HistoryCasesAsync(Session u)
+    {
+        await CaseAsync("LS01", "Lịch sử của tài khoản mới", "Trống", async () =>
+        {
+            var total = Num(await GetAsync("/api/cooking-history", u), "total");
+            return (total == 0, $"{total} dòng");
+        });
+        await CaseAsync("LS02", "Nấu 1 buổi, bấm \"đã nấu\" 1 lần, hủy 1 buổi", "2 dòng, mới nhất đứng đầu, không có buổi đã hủy", async () =>
+        {
+            await FillFridgeAsync(u, Rau, 3);
+            await CookAllAsync(u, (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Rau, 3), u)).Body);
+            await SendAsync(HttpMethod.Post, $"/api/recipes/{Rau}/cooked", new { requestId = Guid.NewGuid() }, u);
+            await CancelAsync(u, (await SendAsync(HttpMethod.Post, "/api/cooking-sessions", SessionBody(Rau, 3), u)).Body);
+            var sources = string.Join(", ", Items(await GetAsync("/api/cooking-history", u), "items").Select(i => Text(i, "source")));
+            return (sources == "quick, session", sources);
+        });
+        await CaseAsync("LS03", "Chia trang, mỗi trang 1 dòng", "Trang 1 và 2 khác nhau, trang 3 trống, tổng 2", async () =>
+        {
+            var pages = new List<JsonElement>();
+            for (var p = 1; p <= 3; p++) pages.Add(await GetAsync($"/api/cooking-history?page={p}&pageSize=1", u));
+            var ids = pages.Select(p => Items(p, "items").Select(i => Text(i, "id")).SingleOrDefault()).ToList();
+            return (ids[0] is not null && ids[1] is not null && ids[0] != ids[1] && ids[2] is null && pages.All(p => Num(p, "total") == 2), $"Tổng {Num(pages[0], "total")}, trang 3 có {Items(pages[2], "items").Count} dòng");
+        });
+        await StatusAsync("LS04", "Số trang 0", 400, HttpMethod.Get, "/api/cooking-history?page=0", null, u);
+    }
+
+    private void WriteReport()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "BepCoSan.csproj"))) directory = directory.Parent;
+        var text = new StringBuilder("# Test case các chức năng của khách\n\n");
+        text.Append($"File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: {DateTimeOffset.Now:dd/MM/yyyy HH:mm}.\n\n");
+        text.Append($"**Đạt {_cases.Count(c => c.Passed)}/{_cases.Count} ca.**\n\n");
+        text.Append("Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://localhost:5080`\n\n");
+        text.Append("| Mã | Kiểm tra | Mong đợi | Thực tế | Kết quả |\n|---|---|---|---|---|\n");
+        foreach (var c in _cases) text.Append($"| {c.Code} | {c.Title} | {c.Expected} | {c.Actual.Replace("|", "/").ReplaceLineEndings(" ")} | {(c.Passed ? "Đạt" : "**Không đạt**")} |\n");
+        File.WriteAllText(Path.Combine(directory!.FullName, "tests", "TEST_CASE.md"), text.ToString());
+    }
+}

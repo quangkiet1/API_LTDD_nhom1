@@ -11,7 +11,9 @@ public record RecipeDetailDto(
     string? ImageAsset,
     List<RecipeIngredientDto> Ingredients,
     List<RecipeStepDto> Steps,
-    bool HasTiming
+    bool HasTiming,
+    bool IsMine,
+    bool IsFavorite
 );
 
 // HasTiming: món đã đủ số liệu thời gian để xếp lịch
@@ -24,7 +26,9 @@ public record RecipeListItemDto(
     string? Difficulty,
     string? Description,
     string? ImageAsset,
-    bool HasTiming
+    bool HasTiming,
+    bool IsMine,
+    bool IsFavorite
 );
 
 public record RecipeIngredientDto(
@@ -45,5 +49,14 @@ public record RecipeStepDto(
     HeatLevelDto? Heat,
     string? DoneSign,
     bool CanOverlapPrevious,
-    List<TechniqueDto> Techniques
+    bool ScalesWithServings,
+    List<StepTechniqueDto> Techniques,
+    List<StepIngredientDto> Ingredients
 );
+
+// Một kỹ thuật trong bước nấu. Size là cỡ cắt của đúng nguyên liệu này
+public record StepTechniqueDto(string TechniqueId, string Name, string Group, string? Size, string Description,
+    string? ImageAsset, string? IngredientId, string? IngredientName);
+
+// Lượng nguyên liệu dùng trong bước nấu. Percent là phần trăm của tổng định lượng
+public record StepIngredientDto(string IngredientId, string Name, string Unit, decimal Quantity, int Percent, bool IsSkipped);

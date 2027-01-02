@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BepCoSan.Services;
 
-public sealed class ShoppingService(AppDbContext db) : IShoppingService
+public sealed class ShoppingService(AppDbContext db, TimeProvider clock) : IShoppingService
 {
     public Task<List<ShoppingItemResponse>> GetAsync(Guid userId, CancellationToken cancellationToken) =>
         db.ShoppingItems.AsNoTracking().Where(s => s.UserId == userId).OrderBy(s => s.Ingredient.Name)
@@ -56,8 +56,9 @@ public sealed class ShoppingService(AppDbContext db) : IShoppingService
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<BoughtShoppingItemResponse> BoughtAsync(Guid userId, string ingredientId, decimal quantity, bool keepRemaining, CancellationToken cancellationToken)
+    public async Task<BoughtShoppingItemResponse> BoughtAsync(Guid userId, string ingredientId, BoughtRequest request, CancellationToken cancellationToken)
     {
+        var quantity = request.Quantity;
         QuantityRules.RequirePositive(quantity);
         await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
         var shopping = await FindAsync(userId, ingredientId, cancellationToken);
@@ -67,12 +68,17 @@ public sealed class ShoppingService(AppDbContext db) : IShoppingService
             fridge = new FridgeItem { UserId = userId, IngredientId = shopping.IngredientId };
             db.FridgeItems.Add(fridge);
         }
+        // Đồ cũ đã hết hạn thì bỏ, không cộng chung với đồ mới mua
+        var discarded = FridgeStock.IsExpired(fridge.NearestExpiryDate, FridgeStock.Today(clock)) ? fridge.Quantity : 0;
+        fridge.Quantity -= discarded;
+        if (fridge.Quantity == 0) fridge.NearestExpiryDate = request.ExpiryDate;
+        else if (request.ExpiryDate is not null && !(fridge.NearestExpiryDate < request.ExpiryDate)) fridge.NearestExpiryDate = request.ExpiryDate;
         if (fridge.Quantity + quantity > QuantityRules.Maximum)
             throw new InventoryException(409, "quantity_limit", "Tổng tồn vượt giới hạn số lượng.");
         fridge.Quantity += quantity;
         fridge.UpdatedAt = DateTimeOffset.UtcNow;
         // Mua chưa đủ thì giữ lại phần còn thiếu
-        var remaining = keepRemaining ? Math.Max(0, shopping.Quantity - quantity) : 0;
+        var remaining = request.KeepRemaining ? Math.Max(0, shopping.Quantity - quantity) : 0;
         if (remaining > 0)
         {
             shopping.Quantity = remaining;
@@ -81,6 +87,6 @@ public sealed class ShoppingService(AppDbContext db) : IShoppingService
         else db.ShoppingItems.Remove(shopping);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(fridge.IngredientId, quantity, fridge.Quantity, remaining == 0, remaining);
+        return new(fridge.IngredientId, quantity, fridge.Quantity, remaining == 0, remaining, discarded);
     }
 }

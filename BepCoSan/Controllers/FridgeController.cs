@@ -76,16 +76,17 @@ public class FridgeController : ControllerBase
         }
 
         await using var transaction = await InventoryTransaction.BeginAsync(_db, userId, cancellationToken);
-        var item = new FridgeItem
+        // Đồ đã dùng hết (còn 0) thì ghi đè, không báo trùng
+        var item = await _db.FridgeItems.SingleOrDefaultAsync(
+            f => f.UserId == userId && f.IngredientId == ingredient.IngredientId && f.Quantity == 0, cancellationToken);
+        if (item is null)
         {
-            UserId = userId,
-            IngredientId = ingredient.IngredientId,
-            Quantity = request.Quantity,
-            NearestExpiryDate = request.NearestExpiryDate,
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
-
-        _db.FridgeItems.Add(item);
+            item = new FridgeItem { UserId = userId, IngredientId = ingredient.IngredientId };
+            _db.FridgeItems.Add(item);
+        }
+        item.Quantity = request.Quantity;
+        item.NearestExpiryDate = request.NearestExpiryDate;
+        item.UpdatedAt = DateTimeOffset.UtcNow;
 
         try
         {

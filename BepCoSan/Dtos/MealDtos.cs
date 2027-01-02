@@ -9,6 +9,8 @@ public sealed record MealRecipeRequest
 
     [Range(1, 20)]
     public int Servings { get; init; }
+
+    public List<string>? SkipIngredientIds { get; init; }   // nguyên liệu người ăn không dùng được
 }
 
 public sealed record MealRequest
@@ -22,7 +24,8 @@ public sealed record SubstituteDto(string IngredientId, string Name, string Unit
 
 public sealed record MealIngredientDto(string IngredientId, string Name, string Unit,
     decimal RequiredQuantity, decimal AvailableQuantity, decimal MissingQuantity, bool IsEnough,
-    bool IsOptional, List<string> UsedInRecipes, List<SubstituteDto> Substitutes);
+    bool IsOptional, decimal ExpiredQuantity, List<string> UsedInRecipes, List<SubstituteDto> Substitutes);
 
 // CanCook: chỉ thiếu đồ tùy chọn. EnoughForPercent: tủ đủ cho bao nhiêu % khẩu phần
-public sealed record MealCheckResponse(bool IsEnough, bool CanCook, int EnoughForPercent, List<MealIngredientDto> Ingredients);
+public sealed record MealCheckResponse(bool IsEnough, bool CanCook, int EnoughForPercent, List<MealIngredientDto> Ingredients,
+    List<string> Warnings);   // nhắc khi bỏ thành phần chính

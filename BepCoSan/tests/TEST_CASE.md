@@ -1,0 +1,74 @@
+# Test case các chức năng của khách
+
+File này do chương trình kiểm thử tự ghi, chạy qua API và SQL Server thật. Lần chạy: 02/01/2027 12:28.
+
+**Đạt 64/64 ca.**
+
+Chạy lại: `dotnet run --project tests/BepCoSan.ApiChecks -- KHACH http://localhost:5080`
+
+| Mã | Kiểm tra | Mong đợi | Thực tế | Kết quả |
+|---|---|---|---|---|
+| TK01 | Đăng ký tài khoản mới | HTTP 201, không trả mật khẩu | HTTP 201 | Đạt |
+| TK02 | Đăng ký email đã có, viết hoa | HTTP 409 | HTTP 409 | Đạt |
+| TK03 | Đăng ký email sai dạng | HTTP 400 | HTTP 400 | Đạt |
+| TK04 | Đăng ký mật khẩu 7 ký tự | HTTP 400 | HTTP 400 | Đạt |
+| TK05 | Đăng ký tên toàn khoảng trắng | HTTP 400 | HTTP 400 | Đạt |
+| TK06 | Đăng nhập sai mật khẩu và đăng nhập email lạ | Cùng HTTP 401, cùng câu báo lỗi | HTTP 401 và 401 | Đạt |
+| TK07 | Access token hỏng hoặc không có token | HTTP 401 | HTTP 401 và 401 | Đạt |
+| TK08 | Mở lại app, tự đăng nhập bằng refresh token | HTTP 200, token mới dùng được, hạn dời thêm 90 ngày | HTTP 200, hạn còn 90 ngày | Đạt |
+| TK09 | Refresh token bịa | HTTP 401 | HTTP 401 | Đạt |
+| TK10 | Database chỉ lưu mã băm của refresh token | Không tìm thấy token gốc | Chỉ có mã băm | Đạt |
+| TK11 | Đăng xuất điện thoại, máy tính bảng vẫn dùng được | Điện thoại 401, máy tính bảng 200 | 401 và 200 | Đạt |
+| TK12 | Quá 90 ngày không mở app | HTTP 401, phải đăng nhập lại | HTTP 401 | Đạt |
+| PQ01 | Gọi mọi API cá nhân mà không đăng nhập | Tất cả HTTP 401 | 30/30 API trả 401 | Đạt |
+| PQ02 | Người khác xem, sửa, xóa, so tủ, nấu, thích món riêng của mình | Tất cả HTTP 404 | 404, 404, 404, 404, 404, 404, 404, 404, 404 | Đạt |
+| PQ03 | Món riêng có lẫn vào danh sách, gợi ý của người khác không | Chỉ chủ món thấy | Chủ thấy: True, lộ ra ngoài: False | Đạt |
+| PQ04 | Khách sửa món có sẵn của app | HTTP 403, recipe_read_only | HTTP 403, recipe_read_only | Đạt |
+| PQ05 | Khách xóa món có sẵn của app | HTTP 403, recipe_read_only | HTTP 403, recipe_read_only | Đạt |
+| TL01 | Thêm số lượng 0, âm, 3 số lẻ, quá lớn | Tất cả HTTP 400 | 400, 400, 400, 400 | Đạt |
+| TL02 | Thêm nguyên liệu không có trong danh mục | HTTP 404 | HTTP 404 | Đạt |
+| TL03 | Thêm tỏi lần đầu | HTTP 201 | HTTP 201 | Đạt |
+| TL04 | Thêm tỏi khi tủ đang còn tỏi | HTTP 409 | HTTP 409 | Đạt |
+| TL05 | Nấu hết rồi thêm lại đồ đang còn 0 | HTTP 201, số mới là 20 | HTTP 201, từ 0 thành 20 | Đạt |
+| TL06 | Đồ đã hết hạn có được tính là đủ không | Không tính, báo riêng số đã hết hạn | Có 0 g, hết hạn 500 g | Đạt |
+| TL07 | Mua rau mới khi rau cũ đã hết hạn | Bỏ 500 g cũ, tủ còn 300 g với hạn mới | Bỏ 500 g, còn 300 g, hạn 2099-05-01 | Đạt |
+| TL08 | Mua thêm rau có hạn xa hơn rau đang có | Giữ hạn gần nhất | 400 g, hạn 2099-05-01 | Đạt |
+| MA01 | Kỹ thuật trong bước 1 canh chua đúng thứ tự làm | Làm sạch cá, Cắt khúc | Làm sạch cá, Cắt khúc | Đạt |
+| MA02 | Cỡ cắt theo đúng nguyên liệu | Cá dày 3 cm, thơm dày 1 cm, ớt dày 3 mm | Cá dày 3 cm, thơm dày 1 cm, ớt dày 3 mm | Đạt |
+| MA03 | Bước nêm ghi rõ lượng | Nước mắm 30 ml, đường 20 g | Nước mắm 30 ml, đường 20 g | Đạt |
+| MA04 | Khách thêm món, chỉ nhập số phút nhanh | HTTP 201, tự điền số còn lại, xếp lịch được | HTTP 201, nhanh 4 phút, chậm 6 phút | Đạt |
+| MA05 | Thêm món với dữ liệu sai (9 kiểu) | Tất cả HTTP 400 | 400, 400, 400, 400, 400, 400, 400, 400, 400 | Đạt |
+| MA06 | Khách sửa món của mình | HTTP 200, giữ mã, đổi tên và số bước | HTTP 200, Trứng xào mới, 1 bước | Đạt |
+| MA07 | Sửa, xóa món đang nấu dở | Cùng HTTP 409 | HTTP 409 và 409 | Đạt |
+| MA08 | Nấu món tự thêm từ đầu tới cuối, rồi sửa món | Buổi nấu done, sửa được HTTP 200 | done, HTTP 200 | Đạt |
+| MA09 | Thích một món hai lần | HTTP 204 cả hai, danh sách chỉ có 1 dòng | HTTP 204, 204, 1 dòng | Đạt |
+| MA10 | Thích món có sẵn, người khác có bị đánh dấu theo không | Chỉ mình thấy dấu thích | Mình: True, người khác: False, sau khi bỏ: False | Đạt |
+| MA11 | Thích món không tồn tại | HTTP 404, recipe_not_found | HTTP 404, recipe_not_found | Đạt |
+| MA12 | Xóa món đã từng nấu | HTTP 204, mất khỏi danh sách và yêu thích, lịch sử vẫn còn tên | HTTP 204, đã ẩn: True, lịch sử: Trứng xào cà chua | Đạt |
+| GY01 | Gợi ý khi tủ trống | Không món nào nấu được | 13 món, nấu được 0 | Đạt |
+| GY02 | Tủ đủ đồ xào rau muống | Rau muống đứng đầu, đủ 100% | Rau muống xào tỏi, 100% | Đạt |
+| GY03 | Thiếu dầu hào (thành phần phụ) | Vẫn báo nấu được, ghi rõ thiếu dầu hào | Nấu được: True, thiếu Dầu hào | Đạt |
+| GY04 | Cùng cái tủ đó nhưng nấu cho 6 người | Không đủ, thiếu 500 g rau muống | Thiếu 500 g | Đạt |
+| GY05 | Rau muống còn 1 ngày là hết hạn | Có tên trong mục sắp hết hạn | Rau muống | Đạt |
+| GY06 | Rau muống đã hết hạn | Không gợi ý là nấu được | Nấu được: False | Đạt |
+| GY07 | Gợi ý cho 0 người | HTTP 400 | HTTP 400 | Đạt |
+| BO01 | Thiếu cá: so tủ một món và so tủ cả mâm | Cùng báo không nấu được | False và False | Đạt |
+| BO02 | Người ăn dị ứng cá, chọn bỏ cá lóc | Nấu được, kèm lời nhắc cá là thành phần chính | Cá lóc là thành phần chính của Canh chua cá lóc, bỏ ra thì món sẽ khác vị gốc. | Đạt |
+| BO03 | Chỉ thiếu ớt (thành phần phụ) | Cả hai API cùng báo nấu được | True và True | Đạt |
+| BO04 | Đi chợ sau khi chọn bỏ ớt | Danh sách đi chợ không có ớt | 0 mục | Đạt |
+| BO05 | Bỏ nguyên liệu món không có | HTTP 400, skip_ingredient_invalid | HTTP 400, skip_ingredient_invalid | Đạt |
+| BO06 | Bỏ hết nguyên liệu của món | HTTP 409 | HTTP 409, all_ingredients_skipped | Đạt |
+| BO07 | Gửi danh sách món có phần tử rỗng vào 3 API | Tất cả HTTP 400 | 400, 400, 400 | Đạt |
+| BO08 | Nấu canh chua bỏ me và ớt, từ đầu tới cuối | Bước dầm me cho bấm qua, ẩn việc thái ớt, không trừ me trong tủ | done, bấm qua: True, còn việc thái ớt: False, me 120→120 g, cá 1800→1200 g | Đạt |
+| BO09 | Đang soạn đồ thì bỏ thành phần chính rồi lấy lại | HTTP 200, có lời nhắc rồi hết nhắc | HTTP 200, lời nhắc 1 rồi 0 | Đạt |
+| BO10 | Nhà hết me, thay bằng chanh, nấu cho 8 người | Bước 5 ghi Chanh 4 quả | Chanh 4 quả | Đạt |
+| BO11 | Bấm "đã nấu" nhanh, bỏ ớt | HTTP 200, trừ cá 600 g | HTTP 200, trừ 600 g | Đạt |
+| TG01 | Làm cá cho 2, 4, 8 người, chế độ fast (10% mỗi người) | 7, 8, 12 phút | 7, 8, 12 phút | Đạt |
+| TG02 | Làm cá cho 2, 4, 8 người, chế độ slow (15% mỗi người) | 9, 12, 20 phút | 9, 12, 20 phút | Đạt |
+| TG03 | Phi tỏi cho 2 người và 8 người | Cùng 2 phút, vì bước này không phụ thuộc số người | 2 và 2 phút | Đạt |
+| TG04 | Xếp lịch mâm 2 món cho 1, 2, 4, 8, 12, 20 người, đủ các chế độ và 1–2 bếp | Xếp được hết, trừ ca TG05 | 47/47 cách xếp được | Đạt |
+| TG05 | 20 người, nấu chậm xen kẽ, chỉ 1 bếp (rau chần để quá 60 phút) | HTTP 409 schedule_not_found, nấu từng món thì HTTP 201 | HTTP 409 schedule_not_found, từng món HTTP 201 | Đạt |
+| LS01 | Lịch sử của tài khoản mới | Trống | 0 dòng | Đạt |
+| LS02 | Nấu 1 buổi, bấm "đã nấu" 1 lần, hủy 1 buổi | 2 dòng, mới nhất đứng đầu, không có buổi đã hủy | quick, session | Đạt |
+| LS03 | Chia trang, mỗi trang 1 dòng | Trang 1 và 2 khác nhau, trang 3 trống, tổng 2 | Tổng 2, trang 3 có 0 dòng | Đạt |
+| LS04 | Số trang 0 | HTTP 400 | HTTP 400 | Đạt |

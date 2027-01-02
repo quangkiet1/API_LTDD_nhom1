@@ -5,6 +5,6 @@ namespace BepCoSan.Repositories;
 
 public interface IRecipeRepository
 {
-    Task<List<RecipeListItemDto>> GetAllAsync();
-    Task<RecipeDetailDto?> GetByIdAsync(string recipeId);
+    Task<List<RecipeListItemDto>> GetAllAsync(Guid? userId);
+    Task<RecipeDetailDto?> GetByIdAsync(string recipeId, Guid? userId);
 }

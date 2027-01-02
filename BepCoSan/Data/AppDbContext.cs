@@ -26,6 +26,10 @@ public class AppDbContext : DbContext
     public DbSet<CookingSessionRecipe> CookingSessionRecipes => Set<CookingSessionRecipe>();
     public DbSet<CookingSessionIngredient> CookingSessionIngredients => Set<CookingSessionIngredient>();
     public DbSet<CookingTask> CookingTasks => Set<CookingTask>();
+    public DbSet<RecipeStepIngredient> RecipeStepIngredients => Set<RecipeStepIngredient>();
+    public DbSet<CookingModeSetting> CookingModeSettings => Set<CookingModeSetting>();
+    public DbSet<FavoriteRecipe> FavoriteRecipes => Set<FavoriteRecipe>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +49,27 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<RecipeStepTechnique>()
             .HasOne(t => t.Step).WithMany(s => s.Techniques).HasForeignKey(t => new { t.RecipeId, t.StepOrder })
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<RecipeStepTechnique>()
+            .HasOne(t => t.Ingredient).WithMany().HasForeignKey(t => t.IngredientId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RecipeStepIngredient>()
+            .HasOne(i => i.Step).WithMany(s => s.Ingredients).HasForeignKey(i => new { i.RecipeId, i.StepOrder })
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RecipeStepIngredient>()
+            .HasOne(i => i.RecipeIngredient).WithMany().HasForeignKey(i => new { i.RecipeId, i.IngredientId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Recipe>()
+            .HasOne(r => r.Owner).WithMany().HasForeignKey(r => r.OwnerId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<FavoriteRecipe>()
+            .HasOne(f => f.Recipe).WithMany().HasForeignKey(f => f.RecipeId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<CookingModeSetting>().HasData(
+            new CookingModeSetting { Mode = CookingModes.Fast, Name = "Nấu nhanh", PercentPerServing = 10, MinPercent = 50, PrepFirst = false, RestMinutes = 0 },
+            new CookingModeSetting { Mode = CookingModes.Slow, Name = "Nấu chậm", PercentPerServing = 15, MinPercent = 50, PrepFirst = true, RestMinutes = 1 });
 
         modelBuilder.Entity<IngredientSubstitute>()
             .HasOne(s => s.Ingredient).WithMany().HasForeignKey(s => s.IngredientId)

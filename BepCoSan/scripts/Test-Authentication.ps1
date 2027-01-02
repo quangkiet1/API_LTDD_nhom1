@@ -81,9 +81,9 @@ try {
     Assert-AuthStatus 'Valid login with case-variant trimmed email' $loginA 200
     $credentialsA = Read-AuthBody $loginA
     $fields = @($credentialsA.PSObject.Properties.Name | Sort-Object) -join ','
-    if ($fields -ne 'accessToken,expiresAt' -or -not $credentialsA.accessToken -or
+    if ($fields -ne 'accessToken,expiresAt,refreshExpiresAt,refreshToken' -or -not $credentialsA.accessToken -or
         [DateTimeOffset]::Parse($credentialsA.expiresAt) -le [DateTimeOffset]::UtcNow) {
-        throw 'Login must return only an access token and a future expiration time.'
+        throw 'Login must return only an access token, a refresh token and their expiration times.'
     }
     Write-Output 'PASS: login response contains a token and future expiration (values hidden)'
 

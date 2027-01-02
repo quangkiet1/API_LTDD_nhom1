@@ -65,6 +65,36 @@ public class AuthController : ControllerBase
         return Ok(credentials);
     }
 
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [EndpointSummary("Tự đăng nhập bằng refresh token khi mở app hoặc khi access token hết hạn")]
+    [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<LoginResponse>> Refresh(RefreshRequest request, CancellationToken cancellationToken)
+    {
+        var credentials = await _auth.RefreshAsync(request.RefreshToken, cancellationToken);
+        if (credentials is null)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."
+            });
+        }
+
+        return Ok(credentials);
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    [EndpointSummary("Đăng xuất máy này")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Logout(RefreshRequest request, CancellationToken cancellationToken)
+    {
+        await _auth.LogoutAsync(request.RefreshToken, cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("me")]
     [Authorize]
     [EndpointSummary("Xem tài khoản đang đăng nhập")]

@@ -149,7 +149,9 @@ internal sealed partial class ApiChecks
         string Item(string recipe, string ingredient) => $"{url}/recipes/{recipe}/ingredients/{ingredient}";
         await ExpectAsync("cannot start unprepared", 409, HttpMethod.Post, url + "/start", session: a);
         await ExpectAsync("cannot finish a task before start", 409, HttpMethod.Put, url + "/tasks/1/done", session: a);
-        await ExpectAsync("cannot skip a main ingredient", 409, HttpMethod.Put, Item(Recipe, Rice), new { isSkipped = true }, a);
+        var noRice = await ExpectAsync("skip a main ingredient", 200, HttpMethod.Put, Item(Recipe, Rice), new { isSkipped = true }, a);
+        Check(noRice.GetProperty("warnings").GetArrayLength() == 1, "Skipping a main ingredient must warn.");
+        await ExpectAsync("use the main ingredient again", 200, HttpMethod.Put, Item(Recipe, Rice), new { isSkipped = false }, a);
         await ExpectAsync("skip optional chili", 200, HttpMethod.Put, Item(Soup, Chili), new { isSkipped = true }, a);
         await ExpectAsync("unknown substitute", 409, HttpMethod.Put, Item(Recipe, Rice), new { useIngredientId = Broth }, a);
         await ExpectAsync("unknown session ingredient", 404, HttpMethod.Put, Item(Recipe, Chili), new { isPrepared = true }, a);

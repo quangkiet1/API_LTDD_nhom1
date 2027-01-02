@@ -7,6 +7,8 @@ public sealed record CookRecipeRequest
 {
     [Required]
     public Guid RequestId { get; init; }
+
+    public List<string>? SkipIngredientIds { get; init; }   // nguyên liệu không dùng, không trừ tủ
 }
 
 /// <summary>Xác nhận thành công hoặc bản phát lại của lần xác nhận đã lưu.</summary>

@@ -6,5 +6,5 @@ public sealed record CookingResult(CookedResponse? Confirmation, RecipeCheckResp
 
 public interface IRecipeCookingService
 {
-    Task<CookingResult> CookAsync(Guid userId, string recipeId, Guid requestId, CancellationToken cancellationToken);
+    Task<CookingResult> CookAsync(Guid userId, string recipeId, Guid requestId, List<string>? skip, CancellationToken cancellationToken);
 }
