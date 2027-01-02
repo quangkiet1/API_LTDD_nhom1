@@ -45,6 +45,153 @@ namespace BepCoSan.Migrations
                     b.ToTable("CookingConfirmations");
                 });
 
+            modelBuilder.Entity("BepCoSan.Models.CookingSession", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Burners")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("BusyUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("DelayMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("Together")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("TotalMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("SessionId");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.ToTable("CookingSessions");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.CookingSessionIngredient", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RecipeId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("IngredientId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("IsPrepared")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSkipped")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("UsedIngredientId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("SessionId", "RecipeId", "IngredientId");
+
+                    b.HasIndex("IngredientId");
+
+                    b.HasIndex("UsedIngredientId");
+
+                    b.ToTable("CookingSessionIngredients");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.CookingSessionRecipe", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RecipeId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Servings")
+                        .HasColumnType("int");
+
+                    b.HasKey("SessionId", "RecipeId");
+
+                    b.HasIndex("RecipeId");
+
+                    b.ToTable("CookingSessionRecipes");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.CookingTask", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("TaskOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ActiveMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Burner")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("DoneAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecipeId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("StartMinute")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StepOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WaitMinutes")
+                        .HasColumnType("int");
+
+                    b.HasKey("SessionId", "TaskOrder");
+
+                    b.HasIndex("RecipeId", "StepOrder");
+
+                    b.ToTable("CookingTasks");
+                });
+
             modelBuilder.Entity("BepCoSan.Models.FridgeItem", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -68,6 +215,30 @@ namespace BepCoSan.Migrations
                     b.HasIndex("IngredientId");
 
                     b.ToTable("FridgeItems");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.HeatLevel", b =>
+                {
+                    b.Property<int>("Level")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ImageAsset")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("WaterSign")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Level");
+
+                    b.ToTable("HeatLevels");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.Ingredient", b =>
@@ -94,6 +265,31 @@ namespace BepCoSan.Migrations
                     b.HasKey("IngredientId");
 
                     b.ToTable("Ingredients");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.IngredientSubstitute", b =>
+                {
+                    b.Property<string>("IngredientId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SubstituteId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("Ratio")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("decimal(10,4)");
+
+                    b.HasKey("IngredientId", "SubstituteId");
+
+                    b.HasIndex("SubstituteId");
+
+                    b.ToTable("IngredientSubstitutes");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.Recipe", b =>
@@ -145,6 +341,9 @@ namespace BepCoSan.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<bool>("IsOptional")
+                        .HasColumnType("bit");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
@@ -165,14 +364,58 @@ namespace BepCoSan.Migrations
                     b.Property<int>("StepOrder")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ActiveFast")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ActiveSlow")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("CanOverlapPrevious")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<string>("DoneSign")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("HeatLevel")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("HoldMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("WaitMinutes")
+                        .HasColumnType("int");
+
                     b.HasKey("RecipeId", "StepOrder");
 
+                    b.HasIndex("HeatLevel");
+
                     b.ToTable("RecipeSteps");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.RecipeStepTechnique", b =>
+                {
+                    b.Property<string>("RecipeId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("StepOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TechniqueId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("RecipeId", "StepOrder", "TechniqueId");
+
+                    b.HasIndex("TechniqueId");
+
+                    b.ToTable("RecipeStepTechniques");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.ShoppingItem", b =>
@@ -196,6 +439,40 @@ namespace BepCoSan.Migrations
                     b.HasIndex("IngredientId");
 
                     b.ToTable("ShoppingItems");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.Technique", b =>
+                {
+                    b.Property<string>("TechniqueId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Group")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("ImageAsset")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Size")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("TechniqueId");
+
+                    b.ToTable("Techniques");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.User", b =>
@@ -254,6 +531,82 @@ namespace BepCoSan.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("BepCoSan.Models.CookingSession", b =>
+                {
+                    b.HasOne("BepCoSan.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.CookingSessionIngredient", b =>
+                {
+                    b.HasOne("BepCoSan.Models.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.CookingSession", "Session")
+                        .WithMany("Ingredients")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.Ingredient", "UsedIngredient")
+                        .WithMany()
+                        .HasForeignKey("UsedIngredientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("Session");
+
+                    b.Navigation("UsedIngredient");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.CookingSessionRecipe", b =>
+                {
+                    b.HasOne("BepCoSan.Models.Recipe", "Recipe")
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.CookingSession", "Session")
+                        .WithMany("Recipes")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Recipe");
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.CookingTask", b =>
+                {
+                    b.HasOne("BepCoSan.Models.CookingSession", "Session")
+                        .WithMany("Tasks")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.RecipeStep", "Step")
+                        .WithMany()
+                        .HasForeignKey("RecipeId", "StepOrder")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+
+                    b.Navigation("Step");
+                });
+
             modelBuilder.Entity("BepCoSan.Models.FridgeItem", b =>
                 {
                     b.HasOne("BepCoSan.Models.Ingredient", "Ingredient")
@@ -271,6 +624,25 @@ namespace BepCoSan.Migrations
                     b.Navigation("Ingredient");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.IngredientSubstitute", b =>
+                {
+                    b.HasOne("BepCoSan.Models.Ingredient", "Ingredient")
+                        .WithMany()
+                        .HasForeignKey("IngredientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.Ingredient", "Substitute")
+                        .WithMany()
+                        .HasForeignKey("SubstituteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ingredient");
+
+                    b.Navigation("Substitute");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.RecipeIngredient", b =>
@@ -294,13 +666,39 @@ namespace BepCoSan.Migrations
 
             modelBuilder.Entity("BepCoSan.Models.RecipeStep", b =>
                 {
+                    b.HasOne("BepCoSan.Models.HeatLevel", "Heat")
+                        .WithMany()
+                        .HasForeignKey("HeatLevel")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("BepCoSan.Models.Recipe", "Recipe")
                         .WithMany()
                         .HasForeignKey("RecipeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("Heat");
+
                     b.Navigation("Recipe");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.RecipeStepTechnique", b =>
+                {
+                    b.HasOne("BepCoSan.Models.Technique", "Technique")
+                        .WithMany()
+                        .HasForeignKey("TechniqueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BepCoSan.Models.RecipeStep", "Step")
+                        .WithMany("Techniques")
+                        .HasForeignKey("RecipeId", "StepOrder")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Step");
+
+                    b.Navigation("Technique");
                 });
 
             modelBuilder.Entity("BepCoSan.Models.ShoppingItem", b =>
@@ -320,6 +718,20 @@ namespace BepCoSan.Migrations
                     b.Navigation("Ingredient");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.CookingSession", b =>
+                {
+                    b.Navigation("Ingredients");
+
+                    b.Navigation("Recipes");
+
+                    b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("BepCoSan.Models.RecipeStep", b =>
+                {
+                    b.Navigation("Techniques");
                 });
 #pragma warning restore 612, 618
         }

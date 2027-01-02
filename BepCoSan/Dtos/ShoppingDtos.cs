@@ -16,9 +16,16 @@ public sealed record QuantityRequest
     public decimal Quantity { get; init; }
 }
 
+// KeepRemaining = true: mua chưa đủ thì giữ lại phần còn thiếu
+public sealed record BoughtRequest
+{
+    public decimal Quantity { get; init; }
+    public bool KeepRemaining { get; init; }
+}
+
 /// <summary>Một mục đi chợ của tài khoản hiện tại.</summary>
 public sealed record ShoppingItemResponse(string IngredientId, string Name, string Unit, decimal Quantity);
 
 /// <summary>Kết quả mua hàng đã cộng tồn và xóa mục đi chợ trong cùng giao dịch.</summary>
 public sealed record BoughtShoppingItemResponse(string IngredientId, decimal PurchasedQuantity,
-    decimal AvailableQuantity, bool ShoppingItemRemoved);
+    decimal AvailableQuantity, bool ShoppingItemRemoved, decimal RemainingQuantity);

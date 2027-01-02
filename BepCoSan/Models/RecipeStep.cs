@@ -16,6 +16,22 @@ public class RecipeStep
     [MaxLength(2000)]
     public string Content { get; set; } = string.Empty;
 
+    public int? ActiveFast { get; set; }    // phút tay bận khi nấu nhanh
+    public int? ActiveSlow { get; set; }    // phút tay bận khi nấu chậm
+    public int? WaitMinutes { get; set; }   // phút chờ chín
+    public int? HeatLevel { get; set; }     // null = không dùng bếp, 0 = tắt bếp
+    public int? HoldMinutes { get; set; }   // chín rồi để thêm được bao lâu
+
+    [MaxLength(200)]
+    public string? DoneSign { get; set; }
+
+    public bool CanOverlapPrevious { get; set; }   // true = không cần đợi bước trước xong
+
+    [ForeignKey(nameof(HeatLevel))]
+    public HeatLevel? Heat { get; set; }
+
+    public List<RecipeStepTechnique> Techniques { get; set; } = [];
+
     [ForeignKey(nameof(RecipeId))]
     public Recipe Recipe { get; set; } = null!;
 }

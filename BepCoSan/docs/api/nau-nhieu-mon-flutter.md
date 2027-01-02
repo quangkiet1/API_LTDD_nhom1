@@ -1,0 +1,152 @@
+# Hợp đồng API cho Flutter: nấu nhanh, nấu chậm, nấu nhiều món
+
+Base URL: `https://localhost:7182` (profile https) hoặc `http://<IP máy chạy API>:5080` (profile wifi, dùng cho điện thoại thật).
+API có dấu 🔒 cần `Authorization: Bearer <token>`. Lỗi nghiệp vụ trả `{ "code": "...", "message": "..." }`, hiện `message` cho người dùng được.
+
+## 1. Luồng màn hình
+
+```
+Chọn món, số người, số bếp, nhanh/chậm
+   ↓ POST /api/recipes/check-many          thiếu → POST /api/shopping/from-meal → đi chợ → kiểm tra lại
+   ↓ POST /api/cooking-sessions            backend xếp lịch
+Soạn nguyên liệu: tick, bỏ qua, thay thế
+   ↓ POST .../start                        chưa soạn đủ thì bị chặn
+Nấu: hiện guide.currentTaskOrder, bấm "Xong"
+   ↓ PUT .../tasks/{order}/done            lặp lại tới khi status = done
+```
+
+Mở app: gọi `GET /api/cooking-sessions/current`. Có thì vào thẳng màn hình nấu, 404 thì vào trang chủ.
+
+## 2. Danh sách API
+
+| API | Việc |
+|---|---|
+| `GET /api/heat-levels` | 4 mức lửa: `level`, `name`, `waterSign`, `imageAsset` |
+| `GET /api/techniques` | Từ điển kỹ thuật: `techniqueId`, `name`, `group`, `size`, `description`, `imageAsset` |
+| `GET /api/recipes` | Như cũ, thêm `hasTiming`. **Chỉ cho chọn nấu theo lịch khi `hasTiming = true`** |
+| `GET /api/recipes/{id}` | Như cũ. Mỗi bước thêm thời gian, `heat`, `doneSign`, `techniques` |
+| 🔒 `POST /api/recipes/check-many` | So tủ cho cả mâm |
+| 🔒 `POST /api/shopping/from-meal` | Thêm tổng số thiếu vào danh sách đi chợ. Bấm hai lần không cộng đôi |
+| 🔒 `POST /api/shopping/{ingredientId}/bought` | Như cũ, thêm `keepRemaining`. `true` thì phần mua chưa đủ vẫn nằm lại |
+| 🔒 `POST /api/cooking-sessions` | Tạo buổi nấu (201) |
+| 🔒 `GET /api/cooking-sessions/current` | Buổi nấu đang dở |
+| 🔒 `GET /api/cooking-sessions/{id}` | Xem buổi nấu |
+| 🔒 `PUT .../{id}/recipes/{recipeId}/ingredients/{ingredientId}` | Soạn, bỏ qua, thay thế |
+| 🔒 `POST .../{id}/start` | Bật bếp |
+| 🔒 `PUT .../{id}/tasks/{order}/done` | Xong một việc |
+| 🔒 `POST .../{id}/busy` | Tôi đang bận, `{"minutes": 10}` |
+| 🔒 `POST .../{id}/cancel` | Hủy |
+
+Mọi API của buổi nấu trả về **toàn bộ** buổi nấu, nên Flutter chỉ cần một model và thay state bằng kết quả mới nhất.
+
+## 3. So tủ cả mâm
+
+```json
+{"recipes":[{"recipeId":"canh_chua_ca_loc","servings":4},{"recipeId":"rau_muong_xao_toi","servings":3}]}
+```
+
+1–3 món, mỗi món 1–20 người, không trùng món. Trả về:
+
+| Trường | Nghĩa |
+|---|---|
+| `isEnough` | Đủ hết |
+| `canCook` | Chỉ thiếu đồ tùy chọn (ớt, hành), bỏ qua là nấu được |
+| `enoughForPercent` | Tủ đủ cho bao nhiêu % khẩu phần, chưa tính đồ thay thế. Dùng để gợi ý giảm số người |
+| `ingredients[]` | `requiredQuantity`, `availableQuantity`, `missingQuantity`, `isOptional`, `usedInRecipes`, `substitutes[]` |
+
+## 4. Tạo buổi nấu
+
+```json
+{"mode":"fast","together":true,"burners":2,"recipes":[{"recipeId":"canh_chua_ca_loc","servings":4},{"recipeId":"rau_muong_xao_toi","servings":3}]}
+```
+
+| | `together: false` (từng món) | `together: true` (nhiều món xen kẽ) |
+|---|---|---|
+| `mode: "slow"` | Làm lần lượt từng bước | Sơ chế hết rồi mới bật bếp, nghỉ 1 phút khi đổi món |
+| `mode: "fast"` | Tận dụng lúc chờ trong cùng món | Tận dụng lúc chờ của món này để làm món kia |
+
+Trả `tasks[]` đã xếp thứ tự. Một việc:
+
+```json
+{"taskOrder":6,"recipeId":"canh_chua_ca_loc","recipeName":"Canh chua cá lóc","stepOrder":5,
+ "content":"Hạ lửa nhỏ. Múc một chén nước sôi dầm me, lọc bỏ hạt rồi đổ nước me lại vào nồi.",
+ "startMinute":29,"activeMinutes":3,"waitMinutes":0,"burner":1,
+ "heat":{"level":1,"name":"Nhỏ","waterSign":"Bọt nhỏ ở mép nồi, mặt nước gần như yên","imageAsset":"images/heat/1.png"},
+ "doneSign":"Me tan hết, nước me không còn hạt",
+ "techniques":[{"techniqueId":"dam","name":"Dầm","group":"Nấu","size":null,"description":"...","imageAsset":null}],
+ "startAt":null,"doneAt":null}
+```
+
+`burner`, `heat`, `size`, `imageAsset`, `doneSign`, `startAt`, `doneAt` có thể null. `startAt` chỉ có sau khi bật bếp.
+
+## 5. Soạn nguyên liệu
+
+Gửi trường nào thì đổi trường đó:
+
+```json
+{"isPrepared":true}
+{"isSkipped":true}
+{"useIngredientId":"chanh"}
+```
+
+- Chỉ bỏ qua được khi `isOptional = true`.
+- Chỉ thay được bằng mã có trong `substitutes` của `check-many`. Gửi lại mã gốc để bỏ thay thế. Đổi xong phải tick lại.
+- `isEnough = false` nghĩa là tủ không đủ cho tổng các món.
+
+## 6. Lúc đang nấu
+
+`guide` cho biết phải hiện gì:
+
+| Trường | Hiện gì |
+|---|---|
+| `currentTaskOrder` | Việc **làm ngay**. Null là đang chờ |
+| `nextTaskOrder`, `nextAt` | Việc tiếp theo và giờ bắt đầu |
+| `message` | Câu hiện sẵn cho người dùng |
+| `pots[]` | Các nồi đang trên bếp, nồi gấp nhất đứng đầu |
+
+`pots[].state`:
+
+| State | Nghĩa | Màu gợi ý |
+|---|---|---|
+| `cooking` | Đang nấu, đếm ngược tới `readyAt` | Xanh |
+| `ready` | Tới lúc làm bước sau, trước `deadlineAt` | Vàng |
+| `overdue` | Quá giờ | Đỏ |
+| `turn_off` | Người nấu bận lâu hơn mức nồi chịu được | Đỏ |
+
+**Đồng hồ:** không lưu "còn bao nhiêu giây". Lấy `readyAt` trừ giờ hiện tại. Giờ điện thoại có thể lệch, nên tính `lệch = serverTime - DateTime.now()` mỗi lần nhận dữ liệu rồi cộng vào.
+
+**Khi nào gọi lại API:** sau mỗi lần bấm nút, khi tới `nextAt`, khi tới `readyAt` hoặc `deadlineAt` của nồi, và khi app được mở lại. Không cần gọi mỗi giây.
+
+**Bấm "Xong" sớm được.** Backend chỉ bắt đúng thứ tự trong cùng một món, không bắt chờ đủ giờ, vì người nấu nhìn dấu hiệu chín chứ không nhìn đồng hồ. Khi đang chờ, hãy cho bấm `nextTaskOrder`. Nhờ vậy cũng demo được hết buổi nấu trong vài phút.
+
+## 7. Mã lỗi
+
+| HTTP | code | Nghĩa |
+|---|---|---|
+| 400 | `duplicate_recipe` | Chọn trùng món |
+| 404 | `recipe_not_found`, `session_not_found`, `task_not_found`, `session_ingredient_not_found`, `no_active_session` | Không tìm thấy, hoặc của tài khoản khác |
+| 409 | `recipe_timing_missing` | Món chưa có số liệu thời gian |
+| 409 | `schedule_not_found` | Không xếp được để các món xong cùng lúc |
+| 409 | `session_active` | Đang có buổi nấu chưa xong |
+| 409 | `not_prepared`, `insufficient_ingredients` | Chưa soạn đủ, hoặc tủ không đủ |
+| 409 | `ingredient_required`, `substitute_not_allowed` | Không được bỏ qua, không được thay |
+| 409 | `step_out_of_order`, `session_status` | Sai thứ tự bước, sai trạng thái |
+| 503 | `inventory_busy` | Thử lại |
+
+400 do sai định dạng (thiếu `mode`, số người ngoài 1–20...) trả theo mẫu `ValidationProblemDetails` của ASP.NET, không có `code`.
+
+## 8. Ảnh
+
+`imageAsset` là đường dẫn trên backend, ghép với Base URL:
+
+```dart
+Image.network('$baseUrl/${recipe.imageAsset}')
+```
+
+## 9. Cài trên máy khác
+
+1. Lấy code, chạy `Update-Database` (migration `ThemNauNhieuMon`).
+2. Chạy lần lượt các file trong `DuLieu`: `1_mon_viet`, `2_ca_bop_kho`, `3_quy_chuan`, `4_demo_canh_chua_rau_muong`. Database đã có sẵn món hay nguyên liệu trùng mã thì file 1 và 2 báo trùng khóa và không thêm gì.
+3. Chạy `DuLieu/kiem_tra.sql`, cột `SoLoi` phải toàn số 0.
+
+Kiểm thử: `dotnet run --project tests/BepCoSan.ApiChecks -- LICH`, và `MAM`, `BUOINAU` khi API đang chạy.

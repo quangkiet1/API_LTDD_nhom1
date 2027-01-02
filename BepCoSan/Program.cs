@@ -29,6 +29,9 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IRecipeStockService, RecipeStockService>();
 builder.Services.AddScoped<IShoppingService, ShoppingService>();
 builder.Services.AddScoped<IRecipeCookingService, RecipeCookingService>();
+builder.Services.AddScoped<IMealService, MealService>();
+builder.Services.AddScoped<ICookingSessionService, CookingSessionService>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddExceptionHandler<InventoryExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOptions<JwtOptions>()
@@ -64,6 +67,12 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         };
     });
 builder.Services.AddAuthorization();
+
+// Cho Flutter web chạy trên localhost gọi API
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+    .SetIsOriginAllowed(origin => Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback)
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -79,6 +88,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
+if (app.Environment.IsDevelopment()) app.UseCors();
+
+app.UseStaticFiles();   // phát ảnh trong wwwroot
 
 app.UseAuthentication();
 app.UseAuthorization();

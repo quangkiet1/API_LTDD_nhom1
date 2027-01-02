@@ -56,7 +56,7 @@ public sealed class ShoppingService(AppDbContext db) : IShoppingService
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<BoughtShoppingItemResponse> BoughtAsync(Guid userId, string ingredientId, decimal quantity, CancellationToken cancellationToken)
+    public async Task<BoughtShoppingItemResponse> BoughtAsync(Guid userId, string ingredientId, decimal quantity, bool keepRemaining, CancellationToken cancellationToken)
     {
         QuantityRules.RequirePositive(quantity);
         await using var transaction = await InventoryTransaction.BeginAsync(db, userId, cancellationToken);
@@ -71,9 +71,16 @@ public sealed class ShoppingService(AppDbContext db) : IShoppingService
             throw new InventoryException(409, "quantity_limit", "Tổng tồn vượt giới hạn số lượng.");
         fridge.Quantity += quantity;
         fridge.UpdatedAt = DateTimeOffset.UtcNow;
-        db.ShoppingItems.Remove(shopping);
+        // Mua chưa đủ thì giữ lại phần còn thiếu
+        var remaining = keepRemaining ? Math.Max(0, shopping.Quantity - quantity) : 0;
+        if (remaining > 0)
+        {
+            shopping.Quantity = remaining;
+            shopping.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+        else db.ShoppingItems.Remove(shopping);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(fridge.IngredientId, quantity, fridge.Quantity, true);
+        return new(fridge.IngredientId, quantity, fridge.Quantity, remaining == 0, remaining);
     }
 }

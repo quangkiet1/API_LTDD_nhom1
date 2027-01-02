@@ -16,6 +16,8 @@ public class RecipeIngredient
     [Precision(10, 2)]
     public decimal Quantity { get; set; }
 
+    public bool IsOptional { get; set; }   // true = thiếu vẫn nấu được
+
     [ForeignKey(nameof(RecipeId))]
     public Recipe Recipe { get; set; } = null!;
 

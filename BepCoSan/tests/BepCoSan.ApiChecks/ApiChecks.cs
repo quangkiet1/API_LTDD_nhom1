@@ -149,6 +149,7 @@ internal sealed partial class ApiChecks : IAsyncDisposable
         {
             // Only delete exact keys created by this run. Never touch existing accounts/catalog entries.
             if (_users.Count > 0) await _db.Users.Where(u => _users.Contains(u.UserId)).ExecuteDeleteAsync();
+            await RemoveMealFixturesAsync();
             await _db.Recipes.Where(r => r.RecipeId == Recipe || r.RecipeId == EmptyRecipe).ExecuteDeleteAsync();
             await _db.Ingredients.Where(i => i.IngredientId == Rice || i.IngredientId == Water).ExecuteDeleteAsync();
             Console.WriteLine("Cleaned up only this run's isolated test fixtures.");

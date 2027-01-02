@@ -1,0 +1,54 @@
+﻿-- Kiểm tra dữ liệu N1-9. Mọi dòng phải ra SoLoi = 0.
+-- Trong SSMS: chọn đúng database ở ô thả xuống cạnh nút Execute trước khi chạy.
+SET NOCOUNT ON;
+
+SELECT N'1. Mã nguyên liệu không có trong danh mục' AS KiemTra, COUNT(*) AS SoLoi
+FROM RecipeIngredients ri
+LEFT JOIN Ingredients i ON i.IngredientId = ri.IngredientId
+WHERE i.IngredientId IS NULL
+UNION ALL
+SELECT N'2. Đơn vị khác g, ml, quả', COUNT(*)
+FROM Ingredients WHERE Unit NOT IN (N'g', N'ml', N'quả')
+UNION ALL
+SELECT N'3. Định lượng nhỏ hơn hoặc bằng 0', COUNT(*)
+FROM RecipeIngredients WHERE Quantity <= 0
+UNION ALL
+SELECT N'4. Món thiếu mã ảnh, hoặc dùng chung ảnh với món khác', COUNT(*)
+FROM Recipes r
+WHERE r.ImageAsset IS NULL OR r.ImageAsset = N''
+   OR EXISTS (SELECT 1 FROM Recipes k WHERE k.ImageAsset = r.ImageAsset AND k.RecipeId <> r.RecipeId)
+UNION ALL
+-- Bước đúng thứ tự khi: bắt đầu từ 1 và bước lớn nhất = số bước (không nhảy số)
+SELECT N'5. Món không có bước nấu hoặc bước bị nhảy số', COUNT(*)
+FROM (
+    SELECT r.RecipeId
+    FROM Recipes r LEFT JOIN RecipeSteps s ON s.RecipeId = r.RecipeId
+    GROUP BY r.RecipeId
+    HAVING COUNT(s.StepOrder) = 0 OR MIN(s.StepOrder) <> 1 OR MAX(s.StepOrder) <> COUNT(s.StepOrder)
+) loi
+UNION ALL
+SELECT N'6. Món không có nguyên liệu nào', COUNT(*)
+FROM Recipes r
+WHERE NOT EXISTS (SELECT 1 FROM RecipeIngredients ri WHERE ri.RecipeId = r.RecipeId)
+UNION ALL
+-- Các mục dưới chỉ xét bước đã điền thời gian
+SELECT N'7. Món điền thời gian dở dang', COUNT(*)
+FROM (SELECT RecipeId FROM RecipeSteps GROUP BY RecipeId
+      HAVING COUNT(ActiveFast) > 0 AND (COUNT(ActiveFast) < COUNT(*) OR COUNT(ActiveSlow) < COUNT(*) OR COUNT(WaitMinutes) < COUNT(*)
+          OR COUNT(HoldMinutes) < COUNT(*) OR COUNT(DoneSign) < COUNT(*))) x
+UNION ALL
+SELECT N'8. Thời gian sai: tay nhanh dưới 1 phút, tay chậm ít hơn tay nhanh, hoặc số âm', COUNT(*)
+FROM RecipeSteps WHERE ActiveFast < 1 OR ActiveSlow < ActiveFast OR WaitMinutes < 0 OR HoldMinutes < 0
+UNION ALL
+SELECT N'9. Món có thời gian nhưng không kết thúc bằng bước tắt bếp', COUNT(*)
+FROM RecipeSteps s WHERE s.ActiveFast IS NOT NULL AND ISNULL(s.HeatLevel, -1) <> 0
+  AND EXISTS (SELECT 1 FROM RecipeSteps b WHERE b.RecipeId = s.RecipeId AND b.HeatLevel > 0)
+  AND s.StepOrder = (SELECT MAX(StepOrder) FROM RecipeSteps m WHERE m.RecipeId = s.RecipeId);
+
+-- Tổng quan từng món
+SELECT r.RecipeId, r.Name, r.Servings,
+       (SELECT COUNT(*) FROM RecipeIngredients ri WHERE ri.RecipeId = r.RecipeId) AS SoNguyenLieu,
+       (SELECT COUNT(*) FROM RecipeSteps s WHERE s.RecipeId = r.RecipeId) AS SoBuoc,
+       r.ImageAsset
+FROM Recipes r
+ORDER BY r.Name;

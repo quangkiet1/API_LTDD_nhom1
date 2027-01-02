@@ -4,6 +4,11 @@ var stage = args.ElementAtOrDefault(0) ?? "N15";
 var baseUrl = args.ElementAtOrDefault(1) ?? "https://localhost:7182";
 try
 {
+    if (stage.Equals("LICH", StringComparison.OrdinalIgnoreCase))
+    {
+        SchedulerChecks.Run();
+        return;
+    }
     await using var checks = new ApiChecks(baseUrl);
     await checks.InitializeAsync();
     switch (stage.ToUpperInvariant())
@@ -11,6 +16,8 @@ try
         case "N15": await checks.FridgeAsync(); break;
         case "N16": await checks.ShoppingAsync(); break;
         case "N17": await checks.CookingAsync(); break;
+        case "MAM": await checks.MealAsync(); break;
+        case "BUOINAU": await checks.CookingSessionAsync(); break;
         default: throw new InvalidOperationException("Unknown check stage.");
     }
     Console.WriteLine($"PASS: {stage} real HTTP/SQL checks completed; fixture cleanup follows.");

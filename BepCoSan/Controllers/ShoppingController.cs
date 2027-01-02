@@ -9,7 +9,7 @@ namespace BepCoSan.Controllers;
 [ApiController, Authorize, Route("api/shopping")]
 [ProducesResponseType(401)]
 [ProducesResponseType(503)]
-public class ShoppingController(IShoppingService shopping) : ControllerBase
+public class ShoppingController(IShoppingService shopping, IMealService meals) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<List<ShoppingItemResponse>>(200)]
@@ -61,10 +61,23 @@ public class ShoppingController(IShoppingService shopping) : ControllerBase
     [ProducesResponseType(400)]
     [ProducesResponseType(404)]
     [ProducesResponseType(409)]
-    public async Task<IActionResult> Bought(string ingredientId, QuantityRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Bought(string ingredientId, BoughtRequest request, CancellationToken cancellationToken)
     {
         var id = User.GetUserId();
         if (id is null) return Unauthorized();
-        return Ok(await shopping.BoughtAsync(id.Value, ingredientId, request.Quantity, cancellationToken));
+        return Ok(await shopping.BoughtAsync(id.Value, ingredientId, request.Quantity, request.KeepRemaining, cancellationToken));
+    }
+
+    [HttpPost("from-meal")]
+    [EndpointSummary("Thêm tổng số thiếu của cả mâm vào danh sách đi chợ")]
+    [ProducesResponseType<List<ShoppingItemResponse>>(200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(409)]
+    public async Task<IActionResult> AddFromMeal(MealRequest request, CancellationToken cancellationToken)
+    {
+        var id = User.GetUserId();
+        if (id is null) return Unauthorized();
+        return Ok(await meals.AddMissingToShoppingAsync(id.Value, request, cancellationToken));
     }
 }

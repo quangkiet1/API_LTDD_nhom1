@@ -18,6 +18,14 @@ public class AppDbContext : DbContext
     public DbSet<FridgeItem> FridgeItems => Set<FridgeItem>();
     public DbSet<ShoppingItem> ShoppingItems => Set<ShoppingItem>();
     public DbSet<CookingConfirmation> CookingConfirmations => Set<CookingConfirmation>();
+    public DbSet<HeatLevel> HeatLevels => Set<HeatLevel>();
+    public DbSet<Technique> Techniques => Set<Technique>();
+    public DbSet<RecipeStepTechnique> RecipeStepTechniques => Set<RecipeStepTechnique>();
+    public DbSet<IngredientSubstitute> IngredientSubstitutes => Set<IngredientSubstitute>();
+    public DbSet<CookingSession> CookingSessions => Set<CookingSession>();
+    public DbSet<CookingSessionRecipe> CookingSessionRecipes => Set<CookingSessionRecipe>();
+    public DbSet<CookingSessionIngredient> CookingSessionIngredients => Set<CookingSessionIngredient>();
+    public DbSet<CookingTask> CookingTasks => Set<CookingTask>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -25,6 +33,38 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<CookingConfirmation>()
             .HasOne(c => c.Recipe).WithMany().HasForeignKey(c => c.RecipeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Restrict = còn chỗ đang dùng thì không cho xóa. Cascade = xóa cha thì xóa luôn con
+        modelBuilder.Entity<RecipeStep>()
+            .HasOne(s => s.Heat).WithMany().HasForeignKey(s => s.HeatLevel)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RecipeStepTechnique>()
+            .HasOne(t => t.Technique).WithMany().HasForeignKey(t => t.TechniqueId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<RecipeStepTechnique>()
+            .HasOne(t => t.Step).WithMany(s => s.Techniques).HasForeignKey(t => new { t.RecipeId, t.StepOrder })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<IngredientSubstitute>()
+            .HasOne(s => s.Ingredient).WithMany().HasForeignKey(s => s.IngredientId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<IngredientSubstitute>()
+            .HasOne(s => s.Substitute).WithMany().HasForeignKey(s => s.SubstituteId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<CookingSession>().HasIndex(s => new { s.UserId, s.Status });
+        modelBuilder.Entity<CookingSessionRecipe>()
+            .HasOne(r => r.Recipe).WithMany().HasForeignKey(r => r.RecipeId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CookingSessionIngredient>()
+            .HasOne(i => i.Ingredient).WithMany().HasForeignKey(i => i.IngredientId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CookingSessionIngredient>()
+            .HasOne(i => i.UsedIngredient).WithMany().HasForeignKey(i => i.UsedIngredientId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CookingTask>()
+            .HasOne(t => t.Step).WithMany().HasForeignKey(t => new { t.RecipeId, t.StepOrder })
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<User>()

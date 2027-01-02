@@ -24,7 +24,7 @@ public class RecipesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<Recipe>>> GetAll()
+    public async Task<ActionResult<List<RecipeListItemDto>>> GetAll()
     {
         var recipes = await _recipes.GetAllAsync();
         return Ok(recipes);
@@ -57,6 +57,21 @@ public class RecipesController : ControllerBase
         var result = await _stock.CheckAsync(userId.Value, id, cancellationToken);
         if (result is null) return NotFound();
         return result.Code is null ? Ok(result) : Conflict(result);
+    }
+
+    [HttpPost("check-many")]
+    [Authorize]
+    [EndpointSummary("So tủ cho cả mâm: cộng nhu cầu các món rồi mới so")]
+    [ProducesResponseType<MealCheckResponse>(200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(409)]
+    public async Task<IActionResult> CheckMany(MealRequest request, [FromServices] IMealService meals, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+        return Ok(await meals.CheckAsync(userId.Value, request, cancellationToken));
     }
 
     [HttpPost("{id}/cooked")]
